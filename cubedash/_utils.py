@@ -125,15 +125,30 @@ def static_asset_url(filename: str) -> str:
     return flask.url_for("static", filename=filename, v=version)
 
 
+# MetadataType is unhashable (it defines __eq__ without __hash__), so we can't use
+# functools.cache directly. Its equality is by name, and metadata types are treated
+# as immutable, so cache on name.
+_EXPECTS_EO3: dict[str, bool] = {}
+
+
 def expects_eo3_metadata_type(md: MetadataType) -> bool:
     """
-    Does the given metadata type expect EO3 datasets?
+    Does the given Metadata Type expect EO3 datasets?
+
+    Validation is slow (milliseconds) and this is called per dataset, so the
+    result is cached by Metadata Type name.
     """
     try:
+        return _EXPECTS_EO3[md.name]
+    except KeyError:
+        pass
+    try:
         MetadataType.validate_eo3(md.definition)
-        return True
+        result = True
     except InvalidDocException:
-        return False
+        result = False
+    _EXPECTS_EO3[md.name] = result
+    return result
 
 
 def jsonb_doc_expression(md: MetadataType):
