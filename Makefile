@@ -38,11 +38,14 @@ cubedash/static/base.css: cubedash/static/base.sass
 node_modules:
 	npm install typescript @swc/cli @swc/core @types/geojson @types/leaflet
 
-.PHONY: js ## Compile Typescript to JS
-js: cubedash/static/overview.js node_modules
+.PHONY: js ## Produce minified js
+js: node_modules cubedash/static/overview.js cubedash/static/leaflet-groupedlayercontrol/leaflet.groupedlayercontrol.min.js
 
 cubedash/static/overview.js: cubedash/static/overview.ts $(TS_CONFIG) $(SWC_CONFIG)
 	tsc --noEmit $(TS_CONFIG)
+	swc $< --out-file $@
+
+cubedash/static/leaflet-groupedlayercontrol/leaflet.groupedlayercontrol.min.js: cubedash/static/leaflet-groupedlayercontrol/leaflet.groupedlayercontrol.js
 	swc $< --out-file $@
 
 .PHONY: test
