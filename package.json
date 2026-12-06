@@ -1,0 +1,12 @@
+{
+  "dependencies": {
+    "@swc/cli": "^0.8.2",
+    "@swc/core": "^1.16.30",
+    "@types/geojson": "^7946.0.16",
+    "@types/leaflet": "^1.9.23",
+    "typescript": "^7.0.2"
+  },
+  "allowScripts": {
+    "@swc/core@1.16.30": true
+  }
+}
