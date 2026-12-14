@@ -91,6 +91,9 @@ LABEL org.opencontainers.image.version=${EXPLORER_VERSION}
 COPY --chown=root:root --link docker/files/remap-user.sh /usr/local/bin/remap-user.sh
 
 ARG ENVIRONMENT=deployment
+# Remove unused Canonical Pebble binary and state directory inherited from
+# Rockcraft-built ubuntu:26.04 to avoid recurring Go stdlib CVEs and the
+# world-writable /var/lib/pebble/default directory.
 RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     --mount=type=cache,target=/var/lib/apt,sharing=locked \
     export DEBIAN_FRONTEND=noninteractive \
@@ -103,6 +106,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
             gosu \
             libpq5 \
             tini \
+    && rm -rf /usr/bin/pebble /var/lib/pebble \
     && mkdir /app \
     && chown ubuntu:ubuntu /app
 
