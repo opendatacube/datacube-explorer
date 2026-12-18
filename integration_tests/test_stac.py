@@ -613,6 +613,10 @@ def test_stac_collection(stac_client: FlaskClient):
     else:
         raise AssertionError("high_tide_comp_20p not found in collection list")
 
+    rv = stac_client.get("/stac", headers={"Accept-Encoding": "zstd"})
+    assert rv.headers["Content-Encoding"] == "zstd"
+    assert "Accept-Encoding" in rv.headers["Vary"]
+
     scene_collection = get_collection(stac_client, collection_href, validate=False)
     assert_matching_doc(
         scene_collection,

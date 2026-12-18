@@ -55,6 +55,17 @@ The following configuration settings are provided by Datacube Explorer:
 
     :default: ``NullCache``
 
+.. confval:: COMPRESS_REGISTER
+
+    Set to ``False`` to disable compressing responses even if the client sends
+    an ``Accept-Encoding:`` header that accepts compression. Useful if
+    Explorer sits behind a reverse proxy that already performs compression.
+
+    For other compression settings, see the
+    `Flask-Compress documentation <https://github.com/colour-science/flask-compress#options>`__.
+
+    :default: ``True``
+
 .. confval:: CUBEDASH_BASEMAP_URL_TEMPLATE
 
     Set the template URL for the Leaflet basemap.
