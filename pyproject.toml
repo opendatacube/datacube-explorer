@@ -87,6 +87,7 @@ test = [
 webserver = [
     "flask",
     "flask-caching",
+    "flask-compress",
     "flask-cors",
     "flask-themer>=1.4.3",
     "jinja2",

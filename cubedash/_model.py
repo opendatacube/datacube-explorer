@@ -12,6 +12,7 @@ from datacube.index import index_connect
 from datacube.index.exceptions import QueryTimeout
 from datacube.model import Product
 from flask_caching import Cache
+from flask_compress import Compress
 from flask_cors import CORS
 from flask_themer import Themer
 from werkzeug.exceptions import HTTPException
@@ -100,6 +101,10 @@ def create_app(test_config=None) -> flask.Flask:
     )
 
     cache.init_app(app=app, config=app.config)
+
+    compress = Compress()
+    compress.init_app(app)
+    compress.compress_mimetypes_set.add("application/geo+json")
 
     if app.config.get("CUBEDASH_CORS", True):
         CORS(app, resources=[r"/stac/*", r"/api/*"])
