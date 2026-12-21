@@ -98,10 +98,6 @@ def sentry_client(client: FlaskClient) -> FlaskClient:
     return client
 
 
-def _script(html):
-    return html.css("script")
-
-
 @pytest.mark.xfail()
 def test_prometheus(sentry_client: FlaskClient) -> None:
     """
