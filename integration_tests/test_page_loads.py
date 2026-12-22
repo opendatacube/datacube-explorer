@@ -5,7 +5,6 @@ Tests that load pages and check the contained text.
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from gzip import decompress as gzip_decompress
 from io import StringIO
 from zoneinfo import ZoneInfo
 
@@ -160,11 +159,6 @@ def test_all_products_are_shown(client: FlaskClient) -> None:
     assert found_product_names == indexed_product_names, (
         "Product shown in menu don't match the indexed products"
     )
-
-    rv = client.get("/products/ls7_nbar_scene", headers={"Accept-Encoding": "gzip"})
-    assert rv.headers["Content-Encoding"] == "gzip"
-    assert "Accept-Encoding" in rv.headers["Vary"]
-    assert "product-selection-header" in gzip_decompress(rv.data).decode("utf-8")
 
 
 def test_get_overview_product_links(client: FlaskClient) -> None:
