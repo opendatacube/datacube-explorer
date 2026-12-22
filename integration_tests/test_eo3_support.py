@@ -12,8 +12,7 @@ from geoalchemy2.shape import to_shape
 from ruamel.yaml import YAML
 
 from cubedash import _utils
-from cubedash.summary import SummaryStore, _extents
-from cubedash.summary._stores import explorer_index
+from cubedash.summary import _extents
 from cubedash.warmup import find_examples_of_all_public_urls
 from integration_tests.asserts import assert_matching_eo3
 from integration_tests.test_pages_render import assert_all_urls_render
@@ -21,10 +20,9 @@ from integration_tests.test_stac import get_item, get_items
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
-    from datacube import Datacube
     from flask.testing import FlaskClient
 
-    from cubedash.summary._stores import DatacubeIndex as Index
+    from cubedash.summary import SummaryStore
 
 TEST_DATA_DIR = Path(__file__).parent / "data"
 
@@ -54,30 +52,20 @@ DATASETS = [
 pytestmark = pytest.mark.usefixtures("auto_odc_db")
 
 
-@pytest.fixture(scope="module")
-def eo3_index(odc_test_db: Datacube, auto_odc_db):
+def test_sample_data_loaded(auto_odc_db: Counter[str]) -> None:
     assert auto_odc_db == Counter(
         {"usgs_ls5t_level1_1": 1, "ga_ls5t_ard_3": 1, "gm_s2_semiannual_lowres": 1}
     )
 
-    # We need postgis and some support tables (eg. srid lookup).
-    store = SummaryStore.create(odc_test_db.index)
-    store.drop_all()
-    store.init(grouping_epsg_code=3577)
 
-    return odc_test_db.index
-
-
-def test_eo3_extents(eo3_index: Index) -> None:
+def test_eo3_extents(summary_store: SummaryStore) -> None:
     """
     Do we extract the elements of an EO3 extent properly?
 
     (ie. not the older grid_spatial definitions)
     """
-    product = eo3_index.products.get_by_name("ga_ls5t_ard_3")
-    [dataset_extent_row] = _extents.get_sample_dataset(
-        [product], explorer_index(eo3_index)
-    )
+    product = summary_store.index.products.get_by_name("ga_ls5t_ard_3")
+    [dataset_extent_row] = _extents.get_sample_dataset([product], summary_store.e_index)
     assert dataset_extent_row["id"] == UUID("5b2f2c50-e618-4bef-ba1f-3d436d9aed14")
 
     # On older products, the center time was calculated from the range.
@@ -89,7 +77,7 @@ def test_eo3_extents(eo3_index: Index) -> None:
     assert dataset_extent_row["creation_time"] == datetime(
         2020, 6, 5, 7, 15, 26, 599544, tzinfo=UTC
     )
-    product = eo3_index.products.get_by_name("ga_ls5t_ard_3")
+    product = summary_store.index.products.get_by_name("ga_ls5t_ard_3")
     assert product is not None
     assert dataset_extent_row["product_ref"] == product.id
 
@@ -131,16 +119,14 @@ def test_eo3_extents(eo3_index: Index) -> None:
     assert dataset_extent_row["size_bytes"] is None
 
 
-def test_eo3_dateless_extents(eo3_index: Index) -> None:
+def test_eo3_dateless_extents(summary_store: SummaryStore) -> None:
     """
     Can we support datasets with no datetime field?
 
     (Stac makes it optional if you have a start/end date)
     """
-    product = eo3_index.products.get_by_name("gm_s2_semiannual_lowres")
-    [dataset_extent_row] = _extents.get_sample_dataset(
-        [product], explorer_index(eo3_index)
-    )
+    product = summary_store.index.products.get_by_name("gm_s2_semiannual_lowres")
+    [dataset_extent_row] = _extents.get_sample_dataset([product], summary_store.e_index)
     assert dataset_extent_row["id"] == UUID("856e45bf-cd50-5a5a-b1cd-12b85df99b24")
 
     # Since it has no datetime, the chosen one should default to the start
@@ -153,13 +139,11 @@ def test_eo3_dateless_extents(eo3_index: Index) -> None:
     assert dataset_extent_row["region_code"] is None
 
 
-def test_location_sampling(eo3_index: Index) -> None:
-    summary_store = SummaryStore.create(eo3_index)
-
+def test_location_sampling(summary_store: SummaryStore) -> None:
     assert summary_store.product_location_samples("ga_ls8c_level1_3") == []
 
 
-def test_eo3_doc_download(eo3_index: Index, client: FlaskClient) -> None:
+def test_eo3_doc_download(client: FlaskClient) -> None:
     response = client.get(
         "/dataset/9989545f-906d-5090-a38e-cdbfbfc1afca.odc-metadata.yaml"
     )
@@ -180,19 +164,19 @@ def test_eo3_doc_download(eo3_index: Index, client: FlaskClient) -> None:
 
 
 @pytest.mark.xfail(reason="mismatching date format - to be fixed")
-def test_undo_eo3_doc_compatibility(eo3_index: Index) -> None:
+def test_undo_eo3_doc_compatibility(summary_store: SummaryStore) -> None:
     """
     ODC adds compatibility fields on index. Check that our undo-method
     correctly creates an identical document to the original.
     """
 
     # Get our EO3 ARD document that was indexed.
-    indexed_dataset = eo3_index.datasets.get(
+    indexed_dataset = summary_store.index.datasets.get(
         UUID("5b2f2c50-e618-4bef-ba1f-3d436d9aed14"),
     )
     assert indexed_dataset is not None
     indexed_doc = with_parsed_datetimes(indexed_dataset.metadata_doc)
-    indexed_lineage = eo3_index.lineage.get_source_ids(indexed_dataset.id)
+    indexed_lineage = summary_store.index.lineage.get_source_ids(indexed_dataset.id)
     indexed_doc["lineage"] = indexed_lineage
 
     # Undo the changes.
@@ -242,14 +226,16 @@ def with_parsed_datetimes(v: dict | str | datetime | list, name=""):
     return v
 
 
-def test_all_eo3_pages_render(eo3_index: Index, client: FlaskClient) -> None:
+def test_all_eo3_pages_render(summary_store: SummaryStore, client: FlaskClient) -> None:
     """
     Do all expected URLS render with HTTP OK response with our normal eo3 test data?
     """
-    assert_all_urls_render(find_examples_of_all_public_urls(eo3_index), client)
+    assert_all_urls_render(
+        find_examples_of_all_public_urls(summary_store.index), client
+    )
 
 
-def test_can_search_eo3_items(eo3_index, client: FlaskClient) -> None:
+def test_can_search_eo3_items(client: FlaskClient) -> None:
     """
     Searching returns lightweight item records, so the conversion code is different.
     """
@@ -274,7 +260,7 @@ def test_can_search_eo3_items(eo3_index, client: FlaskClient) -> None:
     ] == pytest.approx(0.37)
 
 
-def test_eo3_stac_item(eo3_index, client: FlaskClient) -> None:
+def test_eo3_stac_item(client: FlaskClient) -> None:
     # Load one stac dataset from the test data.
     response = get_item(
         client,

@@ -591,7 +591,7 @@ def test_calc_albers_summary_with_storage(summary_store: SummaryStore) -> None:
 
 
 def test_cubedash_gen_refresh(
-    run_generate, odc_test_db: Datacube, empty_client
+    run_generate, odc_test_db: Datacube, summary_store: SummaryStore, empty_client
 ) -> None:
     """
     cubedash-gen shouldn't increment the product sequence when run normally
@@ -620,8 +620,12 @@ def test_cubedash_gen_refresh(
 
     # Refresh with non-initialized store.
     run_generate("--drop-database")
-    run_generate("--all", expect_success=False)
+    assert not summary_store.is_initialised()
+    result = run_generate("--all", expect_success=False)
+    assert result.exit_code != 0
+    assert "No cubedash schema exists" in result.output
     run_generate("--init")
+    assert summary_store.is_initialised()
 
 
 def test_computed_regions_match_those_summarised(summary_store: SummaryStore) -> None:
