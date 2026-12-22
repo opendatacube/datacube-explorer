@@ -5,8 +5,9 @@ import os
 import time
 import uuid
 from collections import Counter
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
+from functools import cache
 from pathlib import Path
 
 # There is a docker directory in the root, skip sorting that import until
@@ -16,7 +17,6 @@ import docker  # isort: skip
 import pytest
 from datacube import Datacube
 from datacube.cfg import ODCConfig, psql_url_from_config
-from datacube.drivers.postgres import _core as pgres_core
 from datacube.index import index_connect
 from datacube.index.hl import Doc2Dataset
 from datacube.model import MetadataType
@@ -27,7 +27,7 @@ from sqlalchemy.exc import OperationalError
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Callable, Generator
     from contextlib import AbstractContextManager
 
     from datacube.cfg import ODCEnvironment
@@ -183,9 +183,26 @@ def env_name(request) -> str:
     return request.param
 
 
-@pytest.fixture(scope="module")
-def db_server_url(odc_db, env_name: str) -> URL:
-    return make_url(psql_url_from_config(ODCConfig()[env_name]))
+@pytest.fixture(scope="session")
+def get_empty_odc_template(odc_db) -> Generator[Callable[[str], ClonedDatabase]]:
+    """
+    Get a template database initialised by ODC, without any sample data.
+
+    There's one per ODC environment, created when first asked for. This is a function
+    since `env_name` is module scoped, so a session scoped fixture can't depend on it.
+    """
+    with ExitStack() as stack:
+
+        @cache
+        def get(env_name: str) -> ClonedDatabase:
+            server_url = make_url(psql_url_from_config(ODCConfig()[env_name]))
+            database = stack.enter_context(create_database(server_url, env_name))
+            with database.connect() as dc:
+                dc.index.init_db()
+                _make_odc_tables_unlogged(dc)
+            return database
+
+        yield get
 
 
 @dataclass(frozen=True)
@@ -195,21 +212,17 @@ class OdcTemplate:
 
 
 @pytest.fixture(scope="module")
-def odc_template(db_server_url: URL, env_name: str, request) -> Generator[OdcTemplate]:
+def odc_template(
+    get_empty_odc_template: Callable[[str], ClonedDatabase], env_name: str, request
+) -> Generator[OdcTemplate]:
     """
     A template database initialised by ODC, containing the sample data of the test module.
 
     See `auto_odc_db` for how to specify the sample data.
     """
-    with create_database(db_server_url, env_name) as database:
+    with get_empty_odc_template(env_name).clone() as database:
         with database.connect() as dc:
-            dc.index.init_db()
-            _make_odc_tables_unlogged(dc)
             dataset_count = _load_sample_data(dc, request)
-            if dc.index.name == "pg_index":
-                # SQLAlchemy grabs them into its MetaData, and would attempt to
-                # recreate them when initialising the next template.
-                _remove_postgres_dynamic_indexes()
         yield OdcTemplate(database, dataset_count)
 
 
@@ -277,17 +290,6 @@ def _make_odc_tables_unlogged(dc: Datacube) -> None:
     with dc.index._db._engine.begin() as conn:  # type: ignore[attr-defined]
         for table in tables:
             conn.execute(text(f"alter table {table} set unlogged"))
-
-
-def _remove_postgres_dynamic_indexes() -> None:
-    """
-    Clear any dynamically created postgresql indexes from the schema.
-    """
-    # Our normal indexes start with "ix_", dynamic indexes with "dix_"
-    for table in pgres_core.METADATA.tables.values():
-        table.indexes.intersection_update(
-            [i for i in table.indexes if i.name and not i.name.startswith("dix_")]
-        )
 
 
 def _load_sample_data(dc: Datacube, request) -> Counter[str]:
