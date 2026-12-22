@@ -3,30 +3,33 @@ from __future__ import annotations
 import configparser
 import os
 import time
+import uuid
 from collections import Counter
+from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 
 # There is a docker directory in the root, skip sorting that import until
 # this repository uses a src layout.
 import docker  # isort: skip
 
-import psycopg2
-import psycopg2.extensions
 import pytest
 from datacube import Datacube
-from datacube.cfg import ODCConfig
-from datacube.drivers.common_psql import drop_schema
-from datacube.drivers.postgis import _core as pgis_core
+from datacube.cfg import ODCConfig, psql_url_from_config
 from datacube.drivers.postgres import _core as pgres_core
 from datacube.index import index_connect
 from datacube.index.hl import Doc2Dataset
 from datacube.model import MetadataType
 from datacube.utils import read_documents
 from datacube.utils.documents import InvalidDocException, UnknownMetadataType
-from sqlalchemy import text
+from sqlalchemy import URL, NullPool, create_engine, make_url, text
+from sqlalchemy.exc import OperationalError
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
+    from collections.abc import Generator
+    from contextlib import AbstractContextManager
+
     from datacube.cfg import ODCEnvironment
 
 GET_DB_FROM_ENV = "get-the-db-from-the-environment-variable"
@@ -85,46 +88,94 @@ def postgresql_server():
             container.remove(v=True, force=True)
 
 
-@pytest.fixture(scope="module")
-def odc_db(postgresql_server, tmp_path_factory, request):
-    if postgresql_server == GET_DB_FROM_ENV:
-        yield None  # os.environ["DATACUBE_DB_URL"]
-    else:
-        postgres_url = "postgresql://{db_username}:{db_password}@{db_hostname}:{db_port}/{db_database}".format(
-            **postgresql_server
-        )
+@dataclass(frozen=True)
+class ClonedDatabase:
+    """A cloned database to be used for tests."""
 
-        new_db_database = request.module.__name__.replace(".", "_")
-        # Wait for PostgreSQL Server to start up
-        while True:
+    name: str
+    server_url: URL
+    env_name: str
+
+    @contextmanager
+    def activate(self) -> Generator[ODCEnvironment]:
+        url = self.server_url.set(database=self.name)
+        with pytest.MonkeyPatch.context() as mp:
+            mp.setenv(
+                f"ODC_{self.env_name.upper()}_DB_URL",
+                url.render_as_string(hide_password=False),
+            )
+            yield ODCConfig()[self.env_name]
+
+    @contextmanager
+    def connect(self) -> Generator[Datacube]:
+        with self.activate() as cfg_env:
+            index = index_connect(cfg_env, validate_connection=False)
             try:
-                conn = psycopg2.connect(postgres_url)
-                conn.set_isolation_level(psycopg2.extensions.ISOLATION_LEVEL_AUTOCOMMIT)
+                yield Datacube(index=index)
+            finally:
+                index.close()
 
-                with conn.cursor() as cur:
-                    cur.execute(f"CREATE DATABASE {new_db_database};")
-                break
-            except psycopg2.OperationalError:
-                print("Waiting for PostgreSQL to become available")
-                time.sleep(1)
+    def clone(self) -> AbstractContextManager[ClonedDatabase]:
+        return create_database(self.server_url, self.env_name, template=self.name)
 
-        postgresql_server["db_database"] = new_db_database
-        temp_datacube_config_file = (
-            tmp_path_factory.mktemp("odc") / "test_datacube.conf"
-        )
-        config = configparser.ConfigParser()
-        config["default"] = postgresql_server
-        postgresql_server["index_driver"] = "postgis"
-        config["postgis"] = postgresql_server
-        with open(temp_datacube_config_file, "w", encoding="utf8") as fout:
-            config.write(fout)
-        # Use pytest.MonkeyPatch instead of the monkeypatch fixture
-        # to enable this fixture to not be function scoped
-        mp = pytest.MonkeyPatch()
 
+@contextmanager
+def create_database(
+    server_url: URL, env_name: str, template: str = "template1"
+) -> Generator[ClonedDatabase]:
+    """Create a temporary database with the same content as the template database."""
+    name = f"explorer_test_{uuid.uuid4().hex}"
+    # Databases can't be created or dropped inside a transaction.
+    engine = create_engine(server_url, isolation_level="AUTOCOMMIT", poolclass=NullPool)
+    with engine.connect() as conn:
+        conn.execute(text(f"CREATE DATABASE {name} TEMPLATE {template}"))
+    try:
+        with engine.connect() as conn:
+            # Some tests expect the database timezone to be UTC. Database settings
+            # are not copied from the template.
+            conn.execute(text(f"ALTER DATABASE {name} SET timezone TO 'UTC'"))
+        yield ClonedDatabase(name, server_url, env_name)
+    finally:
+        with engine.connect() as conn:
+            conn.execute(text(f"DROP DATABASE {name} WITH (FORCE)"))
+
+
+@pytest.fixture(scope="session")
+def odc_db(postgresql_server, tmp_path_factory) -> Generator[None]:
+    if postgresql_server == GET_DB_FROM_ENV:
+        yield
+        return
+
+    engine = create_engine(
+        URL.create(
+            "postgresql+psycopg",
+            username=postgresql_server["db_username"],
+            password=postgresql_server["db_password"],
+            host=postgresql_server["db_hostname"],
+            port=int(postgresql_server["db_port"]),
+            database=postgresql_server["db_database"],
+        ),
+        poolclass=NullPool,
+    )
+    # Wait for PostgreSQL Server to start up
+    while True:
+        try:
+            engine.connect().close()
+            break
+        except OperationalError:
+            print("Waiting for PostgreSQL to become available")
+            time.sleep(1)
+
+    temp_datacube_config_file = tmp_path_factory.mktemp("odc") / "test_datacube.conf"
+    config = configparser.ConfigParser()
+    config["default"] = postgresql_server
+    config["postgis"] = {**postgresql_server, "index_driver": "postgis"}
+    with open(temp_datacube_config_file, "w", encoding="utf8") as fout:
+        config.write(fout)
+    # The monkeypatch fixture is function scoped, so can't be used here.
+    with pytest.MonkeyPatch.context() as mp:
         mp.setenv("ODC_CONFIG_PATH", str(temp_datacube_config_file.absolute()))
-        yield postgres_url
-        mp.undo()
+        yield
 
 
 @pytest.fixture(scope="module", params=["default", "postgis"])
@@ -133,72 +184,99 @@ def env_name(request) -> str:
 
 
 @pytest.fixture(scope="module")
-def cfg_env(odc_db, env_name) -> ODCEnvironment:
-    """Provides a :class:`ODCEnvironment` configured with suitable config file paths."""
-    return ODCConfig()[env_name]
+def db_server_url(odc_db, env_name: str) -> URL:
+    return make_url(psql_url_from_config(ODCConfig()[env_name]))
+
+
+@dataclass(frozen=True)
+class OdcTemplate:
+    database: ClonedDatabase
+    dataset_count: Counter[str]
 
 
 @pytest.fixture(scope="module")
-def odc_test_db(cfg_env):
+def odc_template(db_server_url: URL, env_name: str, request) -> Generator[OdcTemplate]:
     """
-    Provide a temporary PostgreSQL server initialised by ODC, usable as
-    the default ODC DB by setting environment variables.
+    A template database initialised by ODC, containing the sample data of the test module.
+
+    See `auto_odc_db` for how to specify the sample data.
+    """
+    with create_database(db_server_url, env_name) as database:
+        with database.connect() as dc:
+            dc.index.init_db()
+            _make_odc_tables_unlogged(dc)
+            dataset_count = _load_sample_data(dc, request)
+            if dc.index.name == "pg_index":
+                # SQLAlchemy grabs them into its MetaData, and would attempt to
+                # recreate them when initialising the next template.
+                _remove_postgres_dynamic_indexes()
+        yield OdcTemplate(database, dataset_count)
+
+
+@pytest.fixture()
+def db_template(odc_template: OdcTemplate) -> ClonedDatabase:
+    """
+    The database that each test gets its own copy of.
+
+    Override this fixture to add more content than the ODC sample data.
+    """
+    return odc_template.database
+
+
+@pytest.fixture()
+def odc_test_db(db_template: ClonedDatabase) -> Generator[Datacube]:
+    """
+    Provide a temporary database for a single test, cloned from `db_template`, usable
+    as the ODC DB of the current environment by setting environment variables.
     :return: Datacube instance
     """
-    index = index_connect(cfg_env, validate_connection=False)
-    index.init_db()
+    with db_template.clone() as database, database.connect() as dc:
+        yield dc
 
-    dc = Datacube(index=index)
 
-    # Disable PostgreSQL Table logging. We don't care about storage reliability
-    # during testing, and need any performance gains we can get.
+@pytest.fixture()
+def auto_odc_db(odc_test_db: Datacube, odc_template: OdcTemplate) -> Counter[str]:
+    """
+    Give each test its own ODC PostgreSQL Database, loaded with sample data.
 
-    with index._db._engine.begin() as conn:  # type: ignore[attr-defined]
-        # Some tests are sensitive to the timezone of the database, and expect it to be UTC
-        quoted_db_name = conn.dialect.identifier_preparer.quote(
-            index._db._engine.url.database  # type: ignore[attr-defined]
-        )
-        conn.execute(text(f"ALTER DATABASE {quoted_db_name} SET timezone TO 'UTC'"))
+    The sample data comes from global variables within the test module named,
+    `METADATA_TYPES`, `PRODUCTS`, and `DATASETS`, which should be a list of filenames
+    with a `data/` directory relative to the test module.
 
-        if index.name == "pg_index":
-            for table in [
-                "agdc.dataset_location",
-                "agdc.dataset_source",
-                "agdc.dataset",
-                "agdc.dataset_type",
-                "agdc.metadata_type",
-            ]:
-                conn.execute(text(f"alter table {table} set unlogged"))
+    The fixture makes available a dict, keyed by name, counting the number of datasets
+    added, not including derivatives.
+    """
+    return odc_template.dataset_count
 
-            yield dc
 
-            dc.close()
-
-            drop_schema(conn, pgres_core.SCHEMA_NAME)  # pylint:disable=protected-access
-
-            # We need to run this as well, I think because SQLAlchemy grabs them into it's MetaData,
-            # and attempts to recreate them.
-            _remove_postgres_dynamic_indexes()
-        else:
-            for table in [
-                "odc.dataset_lineage",
-                "odc.dataset_search_string",
-                "odc.dataset_search_num",
-                "odc.dataset_search_datetime",
-                "odc.spatial_indicies",
-                "odc.spatial_4326",
-                "odc.dataset",
-                "odc.product",
-                "odc.metadata_type",
-            ]:
-                conn.execute(text(f"alter table {table} set unlogged"))
-            yield dc
-
-            dc.close()
-
-            drop_schema(conn, pgis_core.SCHEMA_NAME)  # pylint:disable=protected-access
-
-            _remove_postgis_dynamic_indexes()
+def _make_odc_tables_unlogged(dc: Datacube) -> None:
+    """
+    Disable PostgreSQL Table logging. We don't care about storage reliability
+    during testing, and need any performance gains we can get.
+    """
+    if dc.index.name == "pg_index":
+        tables = [
+            "agdc.dataset_location",
+            "agdc.dataset_source",
+            "agdc.dataset",
+            "agdc.dataset_type",
+            "agdc.metadata_type",
+        ]
+    else:
+        tables = [
+            "odc.dataset_lineage",
+            "odc.dataset_search_string",
+            "odc.dataset_search_num",
+            "odc.dataset_search_datetime",
+            "odc.spatial_indicies",
+            "odc.spatial_4326",
+            "odc.dataset",
+            "odc.product",
+            "odc.metadata_type",
+        ]
+    with dc.index._db._engine.begin() as conn:  # type: ignore[attr-defined]
+        for table in tables:
+            conn.execute(text(f"alter table {table} set unlogged"))
 
 
 def _remove_postgres_dynamic_indexes() -> None:
@@ -212,31 +290,9 @@ def _remove_postgres_dynamic_indexes() -> None:
         )
 
 
-def _remove_postgis_dynamic_indexes() -> None:
-    """
-    Clear any dynamically created postgis indexes from the schema.
-    """
-    # Our normal indexes start with "ix_", dynamic indexes with "dix_"
-    # for table in pgis_core.METADATA.tables.values():
-    #    table.indexes.intersection_update([i for i in table.indexes if not i.name.startswith('dix_')])
-    # Dynamic indexes disabled.
-
-
-@pytest.fixture(scope="module")
-def auto_odc_db(odc_test_db, request):
-    """
-    Load sample data into an ODC PostgreSQL Database for tests within a module.
-
-    This fixture will look for global variables within the test module named,
-    `METADATA_TYPES`, `PRODUCTS`, and `DATASETS`, which should be a list of filenames
-    with a `data/` directory relative to the test module. These files will be added
-    to the current ODC DB, defined by environment variables in the `odc_test_db`
-    fixture.
-
-    The fixture makes available a dict, keyed by name, counting the number of datasets
-    added, not including derivatives.
-    """
-    odc_test_db.index.metadata_types.check_field_indexes(
+def _load_sample_data(dc: Datacube, request) -> Counter[str]:
+    """Load the files listed in the test module's global variables."""
+    dc.index.metadata_types.check_field_indexes(
         allow_table_lock=True, rebuild_indexes=False, rebuild_views=True
     )
     data_path = request.path.parent.joinpath("data")
@@ -245,7 +301,7 @@ def auto_odc_db(odc_test_db, request):
             filename = data_path / filename
             for _, meta_doc in read_documents(filename):
                 try:
-                    odc_test_db.index.metadata_types.add(MetadataType(meta_doc))
+                    dc.index.metadata_types.add(MetadataType(meta_doc))
                 except InvalidDocException:
                     # skip non-eo3 metadata/products/datasets when using the postgis index
                     continue
@@ -255,13 +311,13 @@ def auto_odc_db(odc_test_db, request):
             filename = data_path / filename
             for _, prod_doc in read_documents(filename):
                 try:
-                    odc_test_db.index.products.add_document(prod_doc)
+                    dc.index.products.add_document(prod_doc)
                 except UnknownMetadataType:
                     continue
 
-    dataset_count: Counter = Counter()
+    dataset_count: Counter[str] = Counter()
     if hasattr(request.module, "DATASETS"):
-        create_dataset = Doc2Dataset(odc_test_db.index)
+        create_dataset = Doc2Dataset(dc.index)
         for filename in request.module.DATASETS:
             filename = data_path / filename
             for _, doc in read_documents(filename):
@@ -271,7 +327,7 @@ def auto_odc_db(odc_test_db, request):
                         doc, f"file://example.com/test_dataset/{label}"
                     )
                     assert dataset is not None, err
-                    created = odc_test_db.index.datasets.add(dataset)
+                    created = dc.index.datasets.add(dataset)
                     assert created.uri
                     dataset_count[created.product.name] += 1
                 except ValueError:
