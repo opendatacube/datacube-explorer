@@ -163,7 +163,6 @@ def test_eo3_doc_download(client: FlaskClient) -> None:
     assert text[: len(expected)] == expected
 
 
-@pytest.mark.xfail(reason="mismatching date format - to be fixed")
 def test_undo_eo3_doc_compatibility(summary_store: SummaryStore) -> None:
     """
     ODC adds compatibility fields on index. Check that our undo-method
@@ -175,17 +174,17 @@ def test_undo_eo3_doc_compatibility(summary_store: SummaryStore) -> None:
         UUID("5b2f2c50-e618-4bef-ba1f-3d436d9aed14"),
     )
     assert indexed_dataset is not None
-    indexed_doc = with_parsed_datetimes(indexed_dataset.metadata_doc)
     indexed_lineage = summary_store.index.lineage.get_source_ids(indexed_dataset.id)
-    indexed_doc["lineage"] = indexed_lineage
+    assert indexed_lineage == {"level1": [UUID("9989545f-906d-5090-a38e-cdbfbfc1afca")]}
+
+    indexed_doc = with_parsed_datetimes(indexed_dataset.metadata_doc)
+    indexed_doc["lineage"] = {
+        classifier: [str(id_) for id_ in ids]
+        for classifier, ids in indexed_lineage.items()
+    }
 
     # Undo the changes.
     _utils.undo_eo3_compatibility(indexed_doc)
-
-    # The lineage should have been flattened to EO3-style
-    assert indexed_doc["lineage"] == {
-        "level1": ["9989545f-906d-5090-a38e-cdbfbfc1afca"]
-    }
 
     # And does our original, pre-indexed document match exactly?
     with TEST_EO3_DATASET_ARD.open("r") as f:
@@ -213,11 +212,7 @@ def with_parsed_datetimes(v: dict | str | datetime | list, name=""):
         return v
 
     if name.endswith("datetime") and isinstance(v, (str, datetime)):
-        dt = parse_time(v)
-        # Strip/normalise timezone to match default yaml.load()
-        if dt.tzinfo:
-            dt = dt.astimezone(UTC).replace(tzinfo=None)
-        return dt
+        return parse_time(v)
     if isinstance(v, dict):
         return {k: with_parsed_datetimes(v, name=k) for k, v in v.items()}
     if isinstance(v, list):
