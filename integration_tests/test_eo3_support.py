@@ -62,7 +62,7 @@ def test_eo3_extents(summary_store: SummaryStore) -> None:
     """
     Do we extract the elements of an EO3 extent properly?
 
-    (ie. not the older grid_spatial definitions)
+    (i.e. not the older grid_spatial definitions)
     """
     product = summary_store.index.products.get_by_name("ga_ls5t_ard_3")
     [dataset_extent_row] = _extents.get_sample_dataset([product], summary_store.e_index)
@@ -206,7 +206,7 @@ def with_parsed_datetimes(v: dict | str | datetime | list, name=""):
     All date fields in eo3 metadata have names ending in 'datetime'. Return a doc
     with all of these fields parsed as actual dates.
 
-    (they are convertered to strings on datacube index and other json-ification)
+    (they are converted to strings on datacube index and other json-ification)
     """
     if not v:
         return v
