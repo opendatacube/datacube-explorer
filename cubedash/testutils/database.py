@@ -57,7 +57,7 @@ def postgresql_server():
     else:
         client = docker.from_env()
         container = client.containers.run(
-            "postgis/postgis:16-3.4",
+            "postgis/postgis:18-3.6",
             auto_remove=True,
             remove=True,
             detach=True,
@@ -128,7 +128,9 @@ def create_database(
     # Databases can't be created or dropped inside a transaction.
     engine = create_engine(server_url, isolation_level="AUTOCOMMIT", poolclass=NullPool)
     with engine.connect() as conn:
-        conn.execute(text(f"CREATE DATABASE {name} TEMPLATE {template}"))
+        conn.execute(
+            text(f"CREATE DATABASE {name} TEMPLATE {template} STRATEGY = FILE_COPY")
+        )
     try:
         with engine.connect() as conn:
             # Some tests expect the database timezone to be UTC. Database settings
