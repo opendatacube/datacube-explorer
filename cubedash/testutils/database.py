@@ -6,6 +6,7 @@ import time
 import uuid
 from collections import Counter
 from contextlib import contextmanager
+from functools import cache
 from pathlib import Path
 
 # There is a docker directory in the root, skip sorting that import until
@@ -21,7 +22,7 @@ from datacube.index.hl import Doc2Dataset
 from datacube.model import MetadataType
 from datacube.utils import read_documents
 from datacube.utils.documents import InvalidDocException, UnknownMetadataType
-from sqlalchemy import Engine, NullPool, create_engine, make_url, text
+from sqlalchemy import Engine, create_engine, make_url, text
 from sqlalchemy.exc import OperationalError
 from structlog import DropEvent
 
@@ -236,15 +237,14 @@ def _uses_client(item: pytest.Item) -> bool:
     return isinstance(item, pytest.Function) and "client" in item.fixturenames
 
 
+@cache
 def _server_engine(env_name: str) -> Engine:
     """An engine for creating and dropping databases on the server of the ODC env."""
     url = make_url(psql_url_from_config(ODCConfig()[env_name]))
     # Connect to the maintenance database, as a database can't be copied while
     # something is connected to it. And databases can't be created or dropped
     # inside a transaction.
-    return create_engine(
-        url.set(database="postgres"), isolation_level="AUTOCOMMIT", poolclass=NullPool
-    )
+    return create_engine(url.set(database="postgres"), isolation_level="AUTOCOMMIT")
 
 
 def _copy_database(
