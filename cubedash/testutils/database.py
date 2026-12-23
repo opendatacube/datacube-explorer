@@ -109,13 +109,21 @@ def odc_db(postgresql_server, tmp_path_factory) -> Generator[None]:
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("ODC_CONFIG_PATH", str(temp_datacube_config_file.absolute()))
         engine = _server_engine("default")
+        deadline = time.monotonic() + 60
         while True:
             try:
                 engine.connect().close()
                 break
-            except OperationalError:
-                print("Waiting for PostgreSQL to become available")
-                time.sleep(1)
+            except OperationalError as e:
+                error = e.orig
+            if time.monotonic() > deadline:
+                pytest.fail(
+                    f"Database at {engine.url.host}:{engine.url.port} did not"
+                    f" accept a connection within 60 seconds: {error}",
+                    pytrace=False,
+                )
+            print("Waiting for PostgreSQL to become available")
+            time.sleep(1)
         yield
 
 
