@@ -193,6 +193,7 @@ def odc_test_db(
     """
     sample_data_db, summarised_db, _ = template_databases
     template = summarised_db if _uses_client(request.node) else sample_data_db
+    assert template is not None
     _, dc = _copy_database(request, monkeypatch, env_name, template)
     with dc:
         yield dc
@@ -221,7 +222,7 @@ def create_store(index: Index) -> SummaryStore:
 
 
 def _uses_client(item: pytest.Item) -> bool:
-    return "client" in item.fixturenames
+    return isinstance(item, pytest.Function) and "client" in item.fixturenames
 
 
 def _server_engine(env_name: str) -> Engine:
