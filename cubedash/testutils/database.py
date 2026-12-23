@@ -247,20 +247,20 @@ def _copy_database(
     """
     engine = _server_engine(env_name)
     name = f"explorer_test_{uuid.uuid4().hex}"
-    with engine.connect() as conn:
-        conn.execute(
-            text(f"CREATE DATABASE {name} TEMPLATE {template} STRATEGY = FILE_COPY")
-        )
-        # Some tests expect the database timezone to be UTC. Database settings
-        # are not copied from the template.
-        conn.execute(text(f"ALTER DATABASE {name} SET timezone TO 'UTC'"))
 
     def drop() -> None:
         with engine.connect() as conn:
             conn.execute(text(f"DROP DATABASE {name} WITH (FORCE)"))
 
-    request.addfinalizer(drop)
+    with engine.connect() as conn:
+        conn.execute(
+            text(f"CREATE DATABASE {name} TEMPLATE {template} STRATEGY = FILE_COPY")
+        )
+        request.addfinalizer(drop)
 
+        # Some tests expect the database timezone to be UTC. Database settings
+        # are not copied from the template.
+        conn.execute(text(f"ALTER DATABASE {name} SET timezone TO 'UTC'"))
     url = engine.url.set(database=name).render_as_string(hide_password=False)
     mp.setenv(f"ODC_{env_name.upper()}_DB_URL", url)
     # The database isn't initialised yet when copying `template1`.
