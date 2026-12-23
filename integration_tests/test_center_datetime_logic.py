@@ -7,8 +7,6 @@ end_datetime and start_datetime range (deliberate test setup sample)
 
 from __future__ import annotations
 
-import pytest
-
 from integration_tests.asserts import (
     check_dataset_count,
     check_datesets_page_datestring,
@@ -22,10 +20,6 @@ if TYPE_CHECKING:
 METADATA_TYPES = ["metadata/eo3_metadata.yaml"]
 PRODUCTS = ["products/rainfall_chirps_daily.odc-product.yaml"]
 DATASETS = ["datasets/rainfall_chirps_daily-sample.yaml"]
-
-
-# Use the 'auto_odc_db' fixture to populate the database with sample data.
-pytestmark = pytest.mark.usefixtures("auto_odc_db")
 
 
 def test_datestring_on_dataset_page(client: FlaskClient) -> None:

@@ -44,10 +44,6 @@ DATASETS = [
 ]
 
 
-# Use the 'auto_odc_db' fixture to populate the database with sample data.
-pytestmark = pytest.mark.usefixtures("auto_odc_db")
-
-
 @pytest.mark.parametrize("env_name", ("default",), indirect=True)
 def test_summary_product(client: FlaskClient) -> None:
     # These datasets have gigantic footprints that can trip up postgis.

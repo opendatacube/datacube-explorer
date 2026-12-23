@@ -8,8 +8,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     from cubedash.summary import SummaryStore
@@ -22,10 +20,6 @@ METADATA_TYPES = [
 ]
 PRODUCTS = ["products/ga_ls8c_ard_3.odc-product.yaml"]
 DATASETS = ["datasets/ga_ls8c_ard_3-sample.yaml"]
-
-
-# Use the 'auto_odc_db' fixture to populate the database with sample data.
-pytestmark = pytest.mark.usefixtures("auto_odc_db")
 
 
 def test_product_fixed_metadata_by_sample_percentage(

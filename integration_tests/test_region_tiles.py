@@ -36,10 +36,6 @@ DATASETS = [
 ]
 
 
-# Use the 'auto_odc_db' fixture to populate the database with sample data.
-pytestmark = pytest.mark.usefixtures("auto_odc_db")
-
-
 def test_wo_summary_product(client: FlaskClient) -> None:
     html = get_html(client, "/ga_ls_wo_fq_nov_mar_3")
 

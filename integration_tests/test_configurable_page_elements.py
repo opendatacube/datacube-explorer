@@ -26,10 +26,6 @@ PRODUCTS = [
 DATASETS = ["datasets/ga_ls7e_ard_3-sample.yaml"]
 
 
-# Use the 'auto_odc_db' fixture to populate the database with sample data.
-pytestmark = pytest.mark.usefixtures("auto_odc_db")
-
-
 @pytest.fixture()
 def app_configured_client(client: FlaskClient) -> FlaskClient:
     client.application.config.update(

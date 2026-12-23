@@ -52,10 +52,6 @@ DATASETS = [
 ]
 
 
-# Use the 'auto_odc_db' fixture to populate the database with sample data.
-pytestmark = pytest.mark.usefixtures("auto_odc_db")
-
-
 @pytest.mark.parametrize("env_name", ("default",), indirect=True)
 def test_generate_month(run_generate, summary_store: SummaryStore) -> None:
     run_generate("ls8_nbar_scene")

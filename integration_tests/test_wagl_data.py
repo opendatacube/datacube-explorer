@@ -22,10 +22,6 @@ PRODUCTS = ["products/ga_s2_ard.odc-product.yaml"]
 DATASETS = ["datasets/s2a_ard_granule.yaml.gz"]
 
 
-# Use the 'auto_odc_db' fixture to populate the database with sample data.
-pytestmark = pytest.mark.usefixtures("auto_odc_db")
-
-
 @pytest.mark.parametrize("env_name", ("default",), indirect=True)
 def test_s2_ard_summary(run_generate, summary_store: SummaryStore) -> None:
     run_generate("s2a_ard_granule")

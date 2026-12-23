@@ -85,10 +85,6 @@ DATASETS = [
 ]
 
 
-# Use the 'auto_odc_db' fixture to populate the database with sample data.
-pytestmark = pytest.mark.usefixtures("auto_odc_db")
-
-
 @pytest.fixture()
 def sentry_client(client: FlaskClient) -> FlaskClient:
     flask.current_app.config["SENTRY_CONFIG"] = {
