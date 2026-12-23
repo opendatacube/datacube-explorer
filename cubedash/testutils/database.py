@@ -62,6 +62,7 @@ def postgresql_server():
             "postgis/postgis:18-3.6",
             # Same as in docker-compose.yml: trade durability for speed.
             command="-c fsync=off -c full_page_writes=off -c synchronous_commit=off",
+            tmpfs={"/var/lib/postgresql": ""},
             auto_remove=True,
             remove=True,
             detach=True,
