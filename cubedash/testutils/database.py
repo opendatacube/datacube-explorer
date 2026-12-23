@@ -18,8 +18,10 @@ import structlog
 from datacube import Datacube
 from datacube.cfg import ODCConfig, psql_url_from_config
 from datacube.index import index_connect
+from datacube.index.abstract import DatasetTuple
 from datacube.index.hl import Doc2Dataset
 from datacube.model import MetadataType
+from datacube.model.utils import flatten_datasets
 from datacube.utils import read_documents
 from datacube.utils.documents import InvalidDocException, UnknownMetadataType
 from sqlalchemy import Engine, create_engine, make_url, text
@@ -32,6 +34,7 @@ TYPE_CHECKING = False
 if TYPE_CHECKING:
     from collections.abc import Generator
     from typing import Any
+    from uuid import UUID
 
     from datacube.index import Index
 
@@ -333,7 +336,9 @@ def _load_sample_data(dc: Datacube, request) -> Counter[str]:
     dataset_count: Counter[str] = Counter()
     if hasattr(request.module, "DATASETS"):
         create_dataset = Doc2Dataset(dc.index)
+        loaded: set[UUID] = set()
         for filename in request.module.DATASETS:
+            batch: list[DatasetTuple] = []
             filename = data_path / filename
             for doc in _read_sample_documents(filename):
                 label = doc["ga_label"] if ("ga_label" in doc) else doc["id"]
@@ -341,12 +346,30 @@ def _load_sample_data(dc: Datacube, request) -> Counter[str]:
                     dataset, err = create_dataset(
                         doc, f"file://example.com/test_dataset/{label}"
                     )
-                    assert dataset is not None, err
-                    created = dc.index.datasets.add(dataset)
-                    assert created.uri
-                    dataset_count[created.product.name] += 1
                 except ValueError:
                     continue
-
+                assert dataset is not None, err
+                assert dataset.uri
+                dataset_count[dataset.product.name] += 1
+                for id_, (ds, *_) in flatten_datasets(
+                    dataset, with_depth_grouping=False
+                ).items():
+                    # FIXME: postgres only check, remove loaded in Datacube 2.0.
+                    if id_ not in loaded:
+                        loaded.add(id_)
+                        lineage = (
+                            ds.source_tree.to_eo3_doc()
+                            if ds.source_tree is not None
+                            else {n: [src.id] for n, src in (ds.sources or {}).items()}
+                        )
+                        batch.append(
+                            DatasetTuple(
+                                ds.product,
+                                ds.metadata_doc_without_lineage(),
+                                ds.uri if ds.uri is not None else [],
+                                lineage,
+                            )
+                        )
+            dc.index.datasets.bulk_add(batch)
             print(f"Loaded Datasets: {dataset_count}")
     return dataset_count
