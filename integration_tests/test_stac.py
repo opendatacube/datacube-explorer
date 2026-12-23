@@ -164,6 +164,7 @@ def load_schema_doc(
     except SchemaError as e:
         raise RuntimeError(f"Invalid schema {location}") from e
 
+    @lru_cache
     def retrieve(uri: URI) -> Resource:
         parsed = urlsplit(uri)
         if parsed.scheme == "https" or parsed.scheme == "http":
