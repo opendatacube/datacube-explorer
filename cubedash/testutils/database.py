@@ -271,7 +271,7 @@ def _copy_database(
 @contextmanager
 def disable_logging():
     """
-    Turn off logging within the if-block
+    Turn off logging within the with-block.
 
     Used for repetitive environment setup that makes test errors too verbose.
     """
