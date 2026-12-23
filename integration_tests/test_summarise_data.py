@@ -620,7 +620,8 @@ def test_cubedash_gen_refresh(
     result = run_generate("--all", expect_success=False)
     assert result.exit_code != 0
     assert "No cubedash schema exists" in result.output
-    run_generate("--init")
+    # Use the EPSG code of the template databases, as `init` sets it for the whole process.
+    run_generate("--init", "--epsg", "3577")
     assert summary_store.is_initialised()
 
 
