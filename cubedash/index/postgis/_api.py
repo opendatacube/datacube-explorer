@@ -40,7 +40,7 @@ from sqlalchemy import (
     union_all,
     update,
 )
-from sqlalchemy.dialects.postgresql import TSTZRANGE, array, insert
+from sqlalchemy.dialects.postgresql import array, insert
 from sqlalchemy.orm import aliased
 from sqlalchemy.types import TIMESTAMP
 
@@ -931,9 +931,8 @@ class ExplorerIndex(ExplorerAbstractIndex):
         self, product_name: str, begin_time: datetime, end_time: datetime
     ) -> ColumnElement:
         return and_(
-            func.tstzrange(begin_time, end_time, "[]", type_=TSTZRANGE).contains(
-                DatasetSpatial.center_time
-            ),
+            # PostgreSQL before 17 only uses the center_time index for plain bounds.
+            DatasetSpatial.center_time.between(begin_time, end_time),
             DatasetSpatial.product_ref
             == (
                 select(ODC_PRODUCT.id).where(ODC_PRODUCT.name == product_name)
