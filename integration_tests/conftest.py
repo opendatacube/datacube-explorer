@@ -10,8 +10,7 @@ from click.testing import CliRunner
 
 from cubedash import _model, generate, logs
 from cubedash.startup_utils import create_app
-from cubedash.summary import SummaryStore
-from cubedash.testutils.database import disable_logging
+from cubedash.testutils.database import create_store, disable_logging
 from cubedash.warmup import find_examples_of_all_public_urls
 
 from .asserts import format_doc_diffs
@@ -20,6 +19,8 @@ TYPE_CHECKING = False
 if TYPE_CHECKING:
     from datacube import Datacube
     from flask.testing import FlaskClient
+
+    from cubedash.summary import SummaryStore
 
 ######################################################
 # Prepare DB for integration test
@@ -35,7 +36,7 @@ def summary_store(odc_test_db: Datacube) -> SummaryStore:
 
     It's empty, unless the test also uses `unpopulated_client` or `client`.
     """
-    return SummaryStore.create(odc_test_db.index, grouping_time_zone="Australia/Darwin")
+    return create_store(odc_test_db.index)
 
 
 @pytest.fixture(autouse=True, scope="session")

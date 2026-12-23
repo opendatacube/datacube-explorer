@@ -13,7 +13,6 @@ from pathlib import Path
 import docker  # isort: skip
 
 import pytest
-import sqlalchemy
 import structlog
 from datacube import Datacube
 from datacube.cfg import ODCConfig, psql_url_from_config
@@ -22,18 +21,20 @@ from datacube.index.hl import Doc2Dataset
 from datacube.model import MetadataType
 from datacube.utils import read_documents
 from datacube.utils.documents import InvalidDocException, UnknownMetadataType
-from sqlalchemy import URL, Engine, NullPool, create_engine, make_url, text
+from sqlalchemy import Engine, NullPool, create_engine, make_url, text
 from sqlalchemy.exc import OperationalError
 from structlog import DropEvent
 
 from cubedash.summary import SummaryStore
-from cubedash.summary._schema import METADATA as CUBEDASH_METADATA
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     from collections.abc import Generator
 
+    from datacube.index import Index
+
 GET_DB_FROM_ENV = "get-the-db-from-the-environment-variable"
+ENV_NAMES = ["default", "postgis"]
 
 
 @pytest.fixture(scope="session")
@@ -93,29 +94,10 @@ def postgresql_server():
 
 @pytest.fixture(scope="session")
 def odc_db(postgresql_server, tmp_path_factory) -> Generator[None]:
+    """Configure the ODC environments to use the PostgreSQL server."""
     if postgresql_server == GET_DB_FROM_ENV:
         yield
         return
-
-    engine = create_engine(
-        URL.create(
-            "postgresql+psycopg",
-            username=postgresql_server["db_username"],
-            password=postgresql_server["db_password"],
-            host=postgresql_server["db_hostname"],
-            port=int(postgresql_server["db_port"]),
-            database=postgresql_server["db_database"],
-        ),
-        poolclass=NullPool,
-    )
-    # Wait for PostgreSQL Server to start up
-    while True:
-        try:
-            engine.connect().close()
-            break
-        except OperationalError:
-            print("Waiting for PostgreSQL to become available")
-            time.sleep(1)
 
     temp_datacube_config_file = tmp_path_factory.mktemp("odc") / "test_datacube.conf"
     config = configparser.ConfigParser()
@@ -126,10 +108,15 @@ def odc_db(postgresql_server, tmp_path_factory) -> Generator[None]:
     # The monkeypatch fixture is function scoped, so can't be used here.
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("ODC_CONFIG_PATH", str(temp_datacube_config_file.absolute()))
+        engine = _server_engine("default")
+        while True:
+            try:
+                engine.connect().close()
+                break
+            except OperationalError:
+                print("Waiting for PostgreSQL to become available")
+                time.sleep(1)
         yield
-
-
-ENV_NAMES = ["default", "postgis"]
 
 
 @pytest.fixture(scope="module", params=ENV_NAMES)
@@ -150,19 +137,16 @@ def empty_odc_databases(odc_db, request) -> dict[str, str]:
     databases = {}
     with pytest.MonkeyPatch.context() as mp:
         for env_name in ENV_NAMES:
-            engine = _server_engine(env_name)
-            databases[env_name] = _create_database(request, engine, "template1")
-            _use_database(mp, env_name, engine, databases[env_name])
-            with _connect(env_name) as dc:
+            databases[env_name], dc = _copy_database(request, mp, env_name, "template1")
+            with dc:
                 dc.index.init_db()
-                _make_odc_tables_unlogged(dc)
     return databases
 
 
 @pytest.fixture(scope="module")
 def template_databases(
     empty_odc_databases: dict[str, str], env_name: str, request
-) -> tuple[str, str, Counter[str]]:
+) -> tuple[str, str | None, Counter[str]]:
     """
     Populating a database is slow, so it's done once per test module and ODC
     environment, in two template databases. Each test gets its own copy of one of
@@ -173,31 +157,20 @@ def template_databases(
         summarised (only built if a test in the module uses `client`); and the
         count of sample datasets loaded, per product.
     """
-    engine = _server_engine(env_name)
     with pytest.MonkeyPatch.context() as mp, disable_logging():
-        sample_data_db = _create_database(
-            request, engine, template=empty_odc_databases[env_name]
-        )
-        _use_database(mp, env_name, engine, sample_data_db)
-        with _connect(env_name) as dc:
+        template = empty_odc_databases[env_name]
+        sample_data_db, dc = _copy_database(request, mp, env_name, template)
+        with dc:
             dataset_count = _load_sample_data(dc, request)
-            store = SummaryStore.create(dc.index, grouping_time_zone="Australia/Darwin")
             # Some CRS/storage tests use test data that is 3577
-            assert store.init(grouping_epsg_code=3577)
-            _make_all_tables_unlogged(dc.index, CUBEDASH_METADATA)
+            assert create_store(dc.index).init(grouping_epsg_code=3577)
 
-        summarised_db = ""
-        if any(
-            "client" in item.fixturenames
-            for item in request.session.items
-            if item.path == request.path
-        ):
-            summarised_db = _create_database(request, engine, template=sample_data_db)
-            _use_database(mp, env_name, engine, summarised_db)
-            with _connect(env_name) as dc:
-                store = SummaryStore.create(
-                    dc.index, grouping_time_zone="Australia/Darwin"
-                )
+        summarised_db = None
+        module_items = [i for i in request.session.items if i.path == request.path]
+        if any(_uses_client(item) for item in module_items):
+            summarised_db, dc = _copy_database(request, mp, env_name, sample_data_db)
+            with dc:
+                store = create_store(dc.index)
                 assert store.refresh_all_product_extents()
                 for product in store.all_products():
                     store.refresh(product.name)
@@ -207,7 +180,7 @@ def template_databases(
 
 @pytest.fixture()
 def odc_test_db(
-    template_databases: tuple[str, str, Counter[str]],
+    template_databases: tuple[str, str | None, Counter[str]],
     env_name: str,
     request,
     monkeypatch: pytest.MonkeyPatch,
@@ -219,17 +192,15 @@ def odc_test_db(
     Tests that use the `client` fixture get a copy with all products summarised.
     """
     sample_data_db, summarised_db, _ = template_databases
-    template = summarised_db if "client" in request.fixturenames else sample_data_db
-    engine = _server_engine(env_name)
-    test_db = _create_database(request, engine, template)
-    _use_database(monkeypatch, env_name, engine, test_db)
-    with _connect(env_name) as dc:
+    template = summarised_db if _uses_client(request.node) else sample_data_db
+    _, dc = _copy_database(request, monkeypatch, env_name, template)
+    with dc:
         yield dc
 
 
 @pytest.fixture()
 def auto_odc_db(
-    odc_test_db: Datacube, template_databases: tuple[str, str, Counter[str]]
+    odc_test_db: Datacube, template_databases: tuple[str, str | None, Counter[str]]
 ) -> Counter[str]:
     """
     Give each test its own ODC PostgreSQL Database, loaded with sample data.
@@ -245,18 +216,35 @@ def auto_odc_db(
     return dataset_count
 
 
+def create_store(index: Index) -> SummaryStore:
+    return SummaryStore.create(index, grouping_time_zone="Australia/Darwin")
+
+
+def _uses_client(item: pytest.Item) -> bool:
+    return "client" in item.fixturenames
+
+
 def _server_engine(env_name: str) -> Engine:
     """An engine for creating and dropping databases on the server of the ODC env."""
     url = make_url(psql_url_from_config(ODCConfig()[env_name]))
-    # Databases can't be created or dropped inside a transaction.
-    return create_engine(url, isolation_level="AUTOCOMMIT", poolclass=NullPool)
+    # Connect to the maintenance database, as a database can't be copied while
+    # something is connected to it. And databases can't be created or dropped
+    # inside a transaction.
+    return create_engine(
+        url.set(database="postgres"), isolation_level="AUTOCOMMIT", poolclass=NullPool
+    )
 
 
-def _create_database(request, engine: Engine, template: str) -> str:
+def _copy_database(
+    request, mp: pytest.MonkeyPatch, env_name: str, template: str
+) -> tuple[str, Datacube]:
     """
-    Create a copy of the template database, which is dropped at the end of the
-    requesting fixture's scope.
+    Create a copy of the template database, and make it the database of the ODC
+    environment. It's dropped at the end of the requesting fixture's scope.
+
+    :return: The name of the new database, and a connection to it.
     """
+    engine = _server_engine(env_name)
     name = f"explorer_test_{uuid.uuid4().hex}"
     with engine.connect() as conn:
         conn.execute(
@@ -271,22 +259,12 @@ def _create_database(request, engine: Engine, template: str) -> str:
             conn.execute(text(f"DROP DATABASE {name} WITH (FORCE)"))
 
     request.addfinalizer(drop)
-    return name
 
-
-def _use_database(
-    mp: pytest.MonkeyPatch, env_name: str, engine: Engine, name: str
-) -> None:
-    """Make the ODC environment use the given database on the server."""
     url = engine.url.set(database=name).render_as_string(hide_password=False)
     mp.setenv(f"ODC_{env_name.upper()}_DB_URL", url)
-
-
-def _connect(env_name: str) -> Datacube:
-    # The database may not be initialised yet.
-    return Datacube(
-        index=index_connect(ODCConfig()[env_name], validate_connection=False)
-    )
+    # The database isn't initialised yet when copying `template1`.
+    index = index_connect(ODCConfig()[env_name], validate_connection=False)
+    return name, Datacube(index=index)
 
 
 @contextmanager
@@ -306,36 +284,6 @@ def disable_logging():
         yield
     finally:
         structlog.configure(processors=original_processors)
-
-
-def _make_odc_tables_unlogged(dc: Datacube) -> None:
-    """
-    Disable PostgreSQL Table logging. We don't care about storage reliability
-    during testing, and need any performance gains we can get.
-    """
-    if dc.index.name == "pg_index":
-        tables = [
-            "agdc.dataset_location",
-            "agdc.dataset_source",
-            "agdc.dataset",
-            "agdc.dataset_type",
-            "agdc.metadata_type",
-        ]
-    else:
-        tables = [
-            "odc.dataset_lineage",
-            "odc.dataset_search_string",
-            "odc.dataset_search_num",
-            "odc.dataset_search_datetime",
-            "odc.spatial_indicies",
-            "odc.spatial_4326",
-            "odc.dataset",
-            "odc.product",
-            "odc.metadata_type",
-        ]
-    with dc.index._db._engine.begin() as conn:  # type: ignore[attr-defined]
-        for table in tables:
-            conn.execute(text(f"alter table {table} set unlogged"))
 
 
 def _load_sample_data(dc: Datacube, request) -> Counter[str]:
@@ -383,22 +331,3 @@ def _load_sample_data(dc: Datacube, request) -> Counter[str]:
 
             print(f"Loaded Datasets: {dataset_count}")
     return dataset_count
-
-
-def _make_all_tables_unlogged(index, metadata: sqlalchemy.MetaData) -> None:
-    """
-    Set all tables in this alchemy metadata to unlogged.
-
-    Make them faster, but data is lost on crashes. Which is a good
-    trade-off for tests.
-    """
-    for table in reversed(metadata.sorted_tables):
-        if table.name.startswith("mv_"):
-            # Not supported for materialised views.
-            continue
-        with index._active_connection() as conn:
-            conn.execute(
-                sqlalchemy.text(
-                    f"alter table {table.selectable.fullname} set unlogged;"  # type:ignore[attr-defined]
-                )
-            )
