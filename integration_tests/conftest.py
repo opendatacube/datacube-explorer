@@ -49,7 +49,9 @@ def _init_logs(pytestconfig) -> None:
 
 
 @pytest.fixture()
-def clirunner(env_name: str):
+def clirunner(env_name: str, odc_test_db: Datacube):
+    """Run a command in the current ODC environment, on the test's own database."""
+
     def _run_cli(cli_method, opts, catch_exceptions=False, expect_success=True):
         runner = CliRunner()
         opts += ("--env", env_name)
@@ -64,7 +66,7 @@ def clirunner(env_name: str):
 
 
 @pytest.fixture()
-def run_generate(clirunner, summary_store: SummaryStore):
+def run_generate(clirunner):
     def do(
         *args,
         expect_success=True,
