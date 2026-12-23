@@ -109,7 +109,8 @@ def unpopulated_client(
 ) -> FlaskClient:
     """A client with product extents but no summaries."""
     with disable_logging():
-        assert summary_store.refresh_all_product_extents()
+        refreshed = summary_store.refresh_all_product_extents()
+    assert refreshed
     return empty_client
 
 
