@@ -6,18 +6,18 @@ The timing decorator modifies global state, run these tests last.
 
 from __future__ import annotations
 
-import pytest
-
 from cubedash import _monitoring
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
+    import pytest
     from flask.testing import FlaskClient
 
 
-# this test fails in gh with the postgis driver for unknown reasons
-@pytest.mark.parametrize("env_name", ("default",), indirect=True)
-def test_with_timings(client: FlaskClient) -> None:
+def test_with_timings(client: FlaskClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    # Force re-initialization of _monitoring for the second environment (Postgis)
+    # that runs the test.
+    monkeypatch.setattr(_monitoring, "_INITIALISED", False)
     _monitoring.init_app_monitoring(client.application)
     # ga_ls8c_ard_3 dataset
     rv = client.get("/dataset/e2dd2539-ae18-4edc-a0e6-ddd31848669c")
