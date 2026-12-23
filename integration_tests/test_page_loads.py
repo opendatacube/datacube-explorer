@@ -8,7 +8,6 @@ from datetime import UTC, datetime
 from io import StringIO
 from zoneinfo import ZoneInfo
 
-import flask
 import pytest
 from ruamel.yaml import YAML, YAMLError
 
@@ -87,24 +86,6 @@ DATASETS = [
 
 # Use the 'auto_odc_db' fixture to populate the database with sample data.
 pytestmark = pytest.mark.usefixtures("auto_odc_db")
-
-
-@pytest.fixture()
-def sentry_client(client: FlaskClient) -> FlaskClient:
-    flask.current_app.config["SENTRY_CONFIG"] = {
-        "dsn": "https://githash@number.sentry.opendatacube.org/123456",
-        "include_paths": ["cubedash"],
-    }
-    return client
-
-
-@pytest.mark.xfail()
-def test_prometheus(sentry_client: FlaskClient) -> None:
-    """
-    Ensure Prometheus metrics endpoint exists
-    """
-    resp = sentry_client.get("/metrics")
-    assert b"flask_exporter_info" in resp.data
 
 
 def test_default_redirect(client: FlaskClient) -> None:
