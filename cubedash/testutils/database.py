@@ -4,7 +4,7 @@ import configparser
 import os
 import time
 import uuid
-from collections import Counter
+from collections import Counter, defaultdict
 from contextlib import contextmanager
 from functools import cache
 from pathlib import Path
@@ -40,6 +40,8 @@ if TYPE_CHECKING:
 
 GET_DB_FROM_ENV = "get-the-db-from-the-environment-variable"
 ENV_NAMES = ["default", "postgis"]
+# Key of the advisory lock held while running `init_db()`.
+INIT_DB_LOCK_KEY = 0x0DC1
 
 
 @pytest.fixture(scope="session")
@@ -133,6 +135,22 @@ def odc_db(postgresql_server, tmp_path_factory) -> Generator[None]:
         yield
 
 
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    if "PYTEST_XDIST_WORKER" not in os.environ:
+        return
+    # Use one worker per (ODC environment, test module) since database setup is slow.
+    groups: defaultdict[tuple[str, object], list[pytest.Item]] = defaultdict(list)
+    for item in items:
+        if isinstance(item, pytest.Function) and "env_name" in item.fixturenames:
+            groups[item.path.stem, item.callspec.params["env_name"]].append(item)
+    for (module, env), tests in groups.items():
+        # The slowest modules are worth setting up several times.
+        parts = 3 if module in ("test_stac", "test_summarise_data") else 1
+        for i, item in enumerate(tests):
+            part = i * parts // len(tests)
+            item.add_marker(pytest.mark.xdist_group(f"{module}-{env}-{part}"))
+
+
 @pytest.fixture(scope="module", params=ENV_NAMES)
 def env_name(request) -> str:
     return request.param
@@ -152,8 +170,18 @@ def empty_odc_databases(odc_db, request) -> dict[str, str]:
     with pytest.MonkeyPatch.context() as mp:
         for env_name in ENV_NAMES:
             databases[env_name], dc = _copy_database(request, mp, env_name, "template1")
-            with dc:
-                dc.index.init_db()
+            with dc:  # noqa: SIM117
+                # init_db() creates and grants roles, which are global to the server,
+                # so concurrent xdist workers race. Closing the connection releases
+                # the lock, but only when it's detached from the engine's pool.
+                with _server_engine(env_name).connect() as conn:
+                    if "PYTEST_XDIST_WORKER" in os.environ:
+                        conn.detach()
+                        conn.execute(
+                            text("SELECT pg_advisory_lock(:key)"),
+                            {"key": INIT_DB_LOCK_KEY},
+                        )
+                    dc.index.init_db()
     return databases
 
 
