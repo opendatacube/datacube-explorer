@@ -6,6 +6,7 @@ import time
 import uuid
 from collections import Counter
 from contextlib import contextmanager
+from functools import cache
 from pathlib import Path
 
 # There is a docker directory in the root, skip sorting that import until
@@ -30,6 +31,7 @@ from cubedash.summary import SummaryStore
 TYPE_CHECKING = False
 if TYPE_CHECKING:
     from collections.abc import Generator
+    from typing import Any
 
     from datacube.index import Index
 
@@ -287,6 +289,12 @@ def disable_logging():
         structlog.configure(processors=original_processors)
 
 
+@cache
+def _read_sample_documents(path: Path) -> list[dict[str, Any]]:
+    """Parse a sample data file. It's cached, so don't modify the result."""
+    return [doc for _, doc in read_documents(path)]
+
+
 def _load_sample_data(dc: Datacube, request) -> Counter[str]:
     """Load the files listed in the test module's global variables."""
     dc.index.metadata_types.check_field_indexes(
@@ -296,7 +304,7 @@ def _load_sample_data(dc: Datacube, request) -> Counter[str]:
     if hasattr(request.module, "METADATA_TYPES"):
         for filename in request.module.METADATA_TYPES:
             filename = data_path / filename
-            for _, meta_doc in read_documents(filename):
+            for meta_doc in _read_sample_documents(filename):
                 try:
                     dc.index.metadata_types.add(MetadataType(meta_doc))
                 except InvalidDocException:
@@ -306,7 +314,7 @@ def _load_sample_data(dc: Datacube, request) -> Counter[str]:
     if hasattr(request.module, "PRODUCTS"):
         for filename in request.module.PRODUCTS:
             filename = data_path / filename
-            for _, prod_doc in read_documents(filename):
+            for prod_doc in _read_sample_documents(filename):
                 try:
                     dc.index.products.add_document(prod_doc)
                 except UnknownMetadataType:
@@ -317,7 +325,7 @@ def _load_sample_data(dc: Datacube, request) -> Counter[str]:
         create_dataset = Doc2Dataset(dc.index)
         for filename in request.module.DATASETS:
             filename = data_path / filename
-            for _, doc in read_documents(filename):
+            for doc in _read_sample_documents(filename):
                 label = doc["ga_label"] if ("ga_label" in doc) else doc["id"]
                 try:
                     dataset, err = create_dataset(
