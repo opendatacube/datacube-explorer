@@ -39,30 +39,6 @@ if TYPE_CHECKING:
 NAME = "cubedash"
 BASE_DIR = Path(__file__).parent.parent
 
-
-if os.getenv("SENTRY_DSN"):
-    import sentry_sdk
-    from sentry_sdk.integrations.flask import FlaskIntegration
-
-    sentry_sdk.init(
-        dsn=os.getenv("SENTRY_DSN"),
-        environment=(
-            os.getenv("SENTRY_ENV_TAG")
-            if os.getenv("SENTRY_ENV_TAG")
-            else "dev-explorer"
-        ),
-        integrations=[FlaskIntegration()],
-        # Set traces_sample_rate to 1.0 to capture 100%
-        # of transactions for performance monitoring.
-        # We recommend adjusting this value in production.
-        traces_sample_rate=1.0,
-        # By default the SDK will try to use the SENTRY_RELEASE
-        # environment variable, or infer a git commit
-        # SHA as release, however you may want to set
-        # something more human-readable.
-        # release="myapp@1.0.0",
-    )
-
 cache = Cache()
 
 DEFAULT_GROUPING_TIMEZONE = DEFAULT_TIMEZONE
@@ -77,6 +53,23 @@ STORE: SummaryStore = SummaryStore.create(
 
 
 def create_app(test_config=None) -> flask.Flask:
+    if sentry_dsn := os.getenv("SENTRY_DSN"):
+        import sentry_sdk
+        from sentry_sdk.integrations.flask import FlaskIntegration
+
+        sentry_sdk.init(
+            dsn=sentry_dsn,
+            environment=os.getenv("SENTRY_ENV_TAG") or "dev-explorer",
+            integrations=[FlaskIntegration()],
+            # Set traces_sample_rate to 1.0 to capture 100% of transactions for
+            # performance monitoring. We recommend adjusting this value in production.
+            traces_sample_rate=1.0,
+            # By default, the SDK will try to use the SENTRY_RELEASE environment
+            # variable, or infer a git commit SHA as release, however you may
+            # want to set something more human-readable.
+            # release="myapp@1.0.0",
+        )
+
     app = flask.Flask(NAME)
 
     # See:
