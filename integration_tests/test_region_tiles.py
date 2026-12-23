@@ -36,10 +36,6 @@ DATASETS = [
 ]
 
 
-# Use the 'auto_odc_db' fixture to populate the database with sample data.
-pytestmark = pytest.mark.usefixtures("auto_odc_db")
-
-
 def test_wo_summary_product(client: FlaskClient) -> None:
     html = get_html(client, "/ga_ls_wo_fq_nov_mar_3")
 
@@ -92,19 +88,15 @@ def test_tmad_dataset_regions(client: FlaskClient) -> None:
 def test_archived_dataset_is_excluded(client, run_generate, odc_test_db) -> None:
     # It's not possible to test this thoroughly, because the Region response is cached for 90
     # seconds, with no way to override other than creating a new `client`. :(
-    try:
-        # now archive one tile that sole represents a region
-        odc_test_db.index.datasets.archive(["974e1e89-3757-4d94-be8d-7acaeb7adf24"])
 
-        # ... the next generation should catch it and update with one less dataset....
-        _ = run_generate("ga_ls_wo_fq_nov_mar_3")
+    # now archive one tile that sole represents a region
+    odc_test_db.index.datasets.archive(["974e1e89-3757-4d94-be8d-7acaeb7adf24"])
 
-        rv = client.get("product/ga_ls_wo_fq_nov_mar_3/regions/x25y41")
-        assert rv.status_code == 404, rv.data
+    # ... the next generation should catch it and update with one less dataset....
+    _ = run_generate("ga_ls_wo_fq_nov_mar_3")
 
-    finally:
-        # Now let's restore the dataset!
-        odc_test_db.index.datasets.restore(["974e1e89-3757-4d94-be8d-7acaeb7adf24"])
+    rv = client.get("product/ga_ls_wo_fq_nov_mar_3/regions/x25y41")
+    assert rv.status_code == 404, rv.data
 
 
 def test_region_switchable_product(client: FlaskClient) -> None:

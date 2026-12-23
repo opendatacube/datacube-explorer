@@ -84,10 +84,6 @@ DATASETS = [
 ]
 
 
-# Use the 'auto_odc_db' fixture to populate the database with sample data.
-pytestmark = pytest.mark.usefixtures("auto_odc_db")
-
-
 def test_default_redirect(client: FlaskClient) -> None:
     rv = client.get("/", follow_redirects=False)
     # The products page is the default.

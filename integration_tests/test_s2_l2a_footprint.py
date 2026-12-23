@@ -7,7 +7,6 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from pathlib import Path
 
-import pytest
 from datacube.model import Range
 
 from integration_tests.asserts import check_dataset_count, expect_values, get_html
@@ -23,10 +22,6 @@ TEST_DATA_DIR = Path(__file__).parent / "data"
 METADATA_TYPES = ["metadata/eo3_metadata.yaml"]
 PRODUCTS = ["products/esa_s2_l2a.product.yaml"]
 DATASETS = ["datasets/s2_l2a-sample.yaml"]
-
-
-# Use the 'auto_odc_db' fixture to populate the database with sample data.
-pytestmark = pytest.mark.usefixtures("auto_odc_db")
 
 
 def test_summary_product(client: FlaskClient) -> None:

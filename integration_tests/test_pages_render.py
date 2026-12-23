@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from textwrap import indent
 
-import pytest
 from sqlalchemy import text
 
 from cubedash.summary._stores import DatacubeIndex
@@ -24,10 +23,6 @@ PRODUCTS = [
     "products/esa_s2_l2a.product.yaml",
 ]
 DATASETS = ["datasets/ga_ls7e_ard_3-sample.yaml"]
-
-
-# Use the 'auto_odc_db' fixture to populate the database with sample data.
-pytestmark = pytest.mark.usefixtures("auto_odc_db")
 
 
 def assert_all_urls_render(all_urls: list[str], client: FlaskClient):

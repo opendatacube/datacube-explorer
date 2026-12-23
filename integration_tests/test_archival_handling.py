@@ -7,8 +7,6 @@ end_datetime and start_datetime range (deliberate test setup sample)
 
 from __future__ import annotations
 
-import pytest
-
 from integration_tests.asserts import check_dataset_count, get_html
 
 TYPE_CHECKING = False
@@ -18,10 +16,6 @@ if TYPE_CHECKING:
 METADATA_TYPES = ["metadata/eo3_landsat_ard.odc-type.yaml"]
 PRODUCTS = ["products/ga_ls7e_ard_3.odc-product.yaml"]
 DATASETS = ["datasets/ga_ls7e_ard_3-sample.yaml"]
-
-
-# Use the 'auto_odc_db' fixture to populate the database with sample data.
-pytestmark = pytest.mark.usefixtures("auto_odc_db")
 
 
 def test_pre_archival_dataset_count(client: FlaskClient) -> None:

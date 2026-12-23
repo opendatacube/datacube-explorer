@@ -31,10 +31,6 @@ PRODUCTS = [
 DATASETS = ["datasets/s2a_ard_granule.yaml.gz"]
 
 
-# Use the 'auto_odc_db' fixture to populate the database with sample data.
-pytestmark = pytest.mark.usefixtures("auto_odc_db")
-
-
 @pytest.fixture()
 def type_yaml_from_raw(client: FlaskClient):
     f = tempfile.NamedTemporaryFile(suffix=".yaml", delete=False)
