@@ -110,13 +110,21 @@ def odc_db(postgresql_server, tmp_path_factory) -> Generator[None]:
     with pytest.MonkeyPatch.context() as mp:
         mp.setenv("ODC_CONFIG_PATH", str(temp_datacube_config_file.absolute()))
         engine = _server_engine("default")
+        deadline = time.monotonic() + 60
         while True:
             try:
                 engine.connect().close()
                 break
-            except OperationalError:
-                print("Waiting for PostgreSQL to become available")
-                time.sleep(1)
+            except OperationalError as e:
+                error = e.orig
+            if time.monotonic() > deadline:
+                pytest.fail(
+                    f"Database at {engine.url.host}:{engine.url.port} did not"
+                    f" accept a connection within 60 seconds: {error}",
+                    pytrace=False,
+                )
+            print("Waiting for PostgreSQL to become available")
+            time.sleep(1)
         yield
 
 
@@ -164,7 +172,8 @@ def template_databases(
         with dc:
             dataset_count = _load_sample_data(dc, request)
             # Some CRS/storage tests use test data that is 3577
-            assert create_store(dc.index).init(grouping_epsg_code=3577)
+            created = create_store(dc.index).init(grouping_epsg_code=3577)
+            assert created
 
         summarised_db = None
         module_items = [i for i in request.session.items if i.path == request.path]
@@ -172,7 +181,8 @@ def template_databases(
             summarised_db, dc = _copy_database(request, mp, env_name, sample_data_db)
             with dc:
                 store = create_store(dc.index)
-                assert store.refresh_all_product_extents()
+                refreshed = store.refresh_all_product_extents()
+                assert refreshed
                 for product in store.all_products():
                     store.refresh(product.name)
 

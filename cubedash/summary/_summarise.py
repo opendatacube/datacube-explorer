@@ -28,8 +28,8 @@ try:
     with open(os.path.join(os.getcwd(), settings_file)) as config_file:
         for line in config_file:
             val = line.rstrip().split("=")
-            if val[0] == "CUBEDASH_DEFAULT_TIMEZONE":
-                default_timezone = val[1]
+            if val[0].strip() == "CUBEDASH_DEFAULT_TIMEZONE":
+                default_timezone = val[1].strip().removeprefix('"').removesuffix('"')
 except FileNotFoundError:
     pass
 DEFAULT_TIMEZONE = default_timezone
