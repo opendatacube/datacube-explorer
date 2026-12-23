@@ -36,7 +36,8 @@ from integration_tests.asserts import (
 
 TYPE_CHECKING = False
 if TYPE_CHECKING:
-    from collections.abc import Generator, Iterable
+    from collections.abc import Generator, Iterable, Mapping
+    from typing import Any
 
     from flask.testing import FlaskClient
     from referencing.typing import URI
@@ -116,9 +117,10 @@ def stac_url(offset: str):
     return urllib.parse.urljoin("http://localhost/stac/", offset)
 
 
-def read_document(path: Path) -> dict:
+@lru_cache
+def read_document(path: Path) -> Mapping[str, Any]:
     """
-    Read and parse exactly one document.
+    Read and parse exactly one document. It's cached, so don't modify the result.
     """
     ds = list(read_documents(path))
     if len(ds) != 1:
@@ -128,7 +130,7 @@ def read_document(path: Path) -> dict:
     return doc
 
 
-def _web_reference(ref: str):
+def _web_reference(ref: str) -> Mapping[str, Any]:
     """
     A reference to a schema via a URL
 
@@ -154,7 +156,9 @@ def load_validator(schema_location: Path) -> jsonschema.Draft7Validator:
     return load_schema_doc(schema, location=schema_location)
 
 
-def load_schema_doc(schema: dict, location: str | Path) -> jsonschema.Draft7Validator:
+def load_schema_doc(
+    schema: Mapping[str, Any], location: str | Path
+) -> jsonschema.Draft7Validator:
     try:
         jsonschema.Draft7Validator.check_schema(schema)
     except SchemaError as e:
