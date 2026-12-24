@@ -141,7 +141,8 @@ def env_name(request) -> str:
 @pytest.fixture(scope="session")
 def empty_odc_databases(odc_db, request) -> dict[str, str]:
     """
-    Databases initialised by ODC, without any data, keyed by ODC environment name.
+    Databases initialised by ODC and Explorer, without any data, keyed by ODC
+    environment name.
 
     The template databases of each test module are copied from these, as ODC's
     postgres driver can only run `init_db()` once per process: it remembers the
@@ -154,6 +155,9 @@ def empty_odc_databases(odc_db, request) -> dict[str, str]:
             databases[env_name], dc = _copy_database(request, mp, env_name, "template1")
             with dc:
                 dc.index.init_db()
+                # Some CRS/storage tests use test data that is 3577
+                created = create_store(dc.index).init(grouping_epsg_code=3577)
+                assert created
     return databases
 
 
@@ -176,9 +180,6 @@ def template_databases(
         sample_data_db, dc = _copy_database(request, mp, env_name, template)
         with dc:
             dataset_count = _load_sample_data(dc, request)
-            # Some CRS/storage tests use test data that is 3577
-            created = create_store(dc.index).init(grouping_epsg_code=3577)
-            assert created
 
         summarised_db = None
         module_items = [i for i in request.session.items if i.path == request.path]
