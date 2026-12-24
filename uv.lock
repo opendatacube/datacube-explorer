@@ -952,7 +952,7 @@ array = [
 
 [[package]]
 name = "datacube"
-version = "1.9.22"
+version = "1.9.23"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "affine" },
@@ -980,15 +980,14 @@ dependencies = [
     { name = "toolz" },
     { name = "xarray" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/db/99/bb58dc99b1f44bb74551d1e7849a619a9c32e9164abd46657237c712453b/datacube-1.9.22.tar.gz", hash = "sha256:63e5d0f08f43faeaa55676f5602e809b01f92d5ff22102ae488a93866add1ae7", size = 2433740, upload-time = "2026-09-01T06:05:47.139Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/08/7d/438f7d0c758f4d65f9066514641fbde101e2135a97211fbf7f5f36f32b56/datacube-1.9.23.tar.gz", hash = "sha256:87802219f4c0cfbd02d28487eece17312b87f91eedae51fe2e2111aa4ce130ad", size = 2456288, upload-time = "2026-11-25T04:44:44.356Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/02/1e/4b2654329f3087250cc2d7823fea4dc24ea40a20362866bf9893de050b30/datacube-1.9.22-py3-none-any.whl", hash = "sha256:380d048655489e1fd92fb02ee1cd260281a39934812ef8a56bdb1a507ed7637c", size = 477094, upload-time = "2026-09-01T06:05:45.202Z" },
+    { url = "https://files.pythonhosted.org/packages/78/e4/fec7dd19bf5f09d64442bbbc858efca1cf62c47c889000575507d9703b7f/datacube-1.9.23-py3-none-any.whl", hash = "sha256:898153639830e5bab094b24ca71a5fa77118e239c97fdb25330861b891ac6581", size = 479855, upload-time = "2026-11-25T04:44:42.717Z" },
 ]
 
 [package.optional-dependencies]
 performance = [
     { name = "bottleneck" },
-    { name = "ciso8601" },
 ]
 postgres = [
     { name = "psycopg2" },
@@ -1103,7 +1102,7 @@ requires-dist = [
     { name = "cachetools" },
     { name = "click", specifier = ">=8.3.2" },
     { name = "datacube", extras = ["performance"], marker = "extra == 'deployment'" },
-    { name = "datacube", extras = ["postgres"], specifier = ">=1.9.21,<1.10.0" },
+    { name = "datacube", extras = ["postgres"], specifier = ">=1.9.23,<1.10.0" },
     { name = "datacube-explorer", extras = ["deployment"], marker = "extra == 'test'" },
     { name = "datacube-explorer", extras = ["webserver"], marker = "extra == 'deployment'" },
     { name = "deepdiff", marker = "extra == 'test'" },
