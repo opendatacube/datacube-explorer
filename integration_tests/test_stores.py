@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import operator
-import time
 from collections import Counter
 from datetime import UTC, date, datetime
 
@@ -225,7 +224,6 @@ def test_put_get_summaries(summary_store: SummaryStore) -> None:
 
     o.dataset_count = 4321
     o.newest_dataset_creation_time = datetime(2018, 2, 2, 2, 2, 2, tzinfo=UTC)
-    time.sleep(1)
     summary_store._put(o)
     assert o.summary_gen_time != original_gen_time
 
