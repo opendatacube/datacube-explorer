@@ -95,7 +95,7 @@ jobs:
           export LOCAL_UID=$(id -u $USER)
           export LOCAL_GID=$(id -g $USER)
           make up-d
-          make PYTEST_PARAMS="$ig" test-docker
+          make PYTEST_PARAMS="$ig -n auto --dist=loadgroup" test-docker
 
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1

@@ -78,6 +78,7 @@ test = [
     "pytest",
     "pytest-benchmark[histogram]",
     "pytest-cov",
+    "pytest-xdist",
     "ruff",
     "selectolax",
     "types-cachetools",
