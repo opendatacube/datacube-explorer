@@ -7,6 +7,7 @@ from textwrap import indent
 
 import pytest
 from click.testing import CliRunner
+from jinja2 import FileSystemBytecodeCache
 
 from cubedash import _model, generate, logs
 from cubedash.startup_utils import create_app
@@ -88,9 +89,17 @@ def all_urls(summary_store: SummaryStore):
     return list(find_examples_of_all_public_urls(summary_store.index))
 
 
+@pytest.fixture(scope="session")
+def jinja_cache(tmp_path_factory) -> FileSystemBytecodeCache:
+    """Jinja cache to compile templates once."""
+    return FileSystemBytecodeCache(str(tmp_path_factory.mktemp("jinja")))
+
+
 @pytest.fixture()
 def empty_client(
-    summary_store: SummaryStore, monkeypatch: pytest.MonkeyPatch
+    summary_store: SummaryStore,
+    monkeypatch: pytest.MonkeyPatch,
+    jinja_cache: FileSystemBytecodeCache,
 ) -> FlaskClient:
     monkeypatch.setattr(_model, "STORE", summary_store)
     app = create_app(
@@ -102,6 +111,7 @@ def empty_client(
             "SHOW_DATA_LOCATION": {"dea-public-data": "data.dea.ga.gov.au"},
         }
     )
+    app.jinja_env.bytecode_cache = jinja_cache
     return app.test_client()
 
 
