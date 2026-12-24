@@ -85,14 +85,16 @@ PRODUCTS = [
     "products/ga_s1_nrb_iw_hh_hv_0.odc-product.yaml",
 ]
 DATASETS = [
+    "datasets/ga_ls8c_ard_3-sample.yaml",
+    "datasets/ga_s1_nrb_iw_hh_hv_0-sample.yaml",
+]
+LEGACY_DATASETS = [
     "datasets/high_tide_comp_20p.yaml.gz",
     # These have very large footprints, as they were unioned from many almost-identical
     # polygons and not simplified. They will trip up postgis if used naively.
     # (postgis gist index has max record size of 8k per entry)
     "datasets/pq_count_summary.yaml.gz",
     "datasets/wofs-albers-sample.yaml.gz",
-    "datasets/ga_ls8c_ard_3-sample.yaml",
-    "datasets/ga_s1_nrb_iw_hh_hv_0-sample.yaml",
 ]
 
 

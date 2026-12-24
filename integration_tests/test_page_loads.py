@@ -75,6 +75,8 @@ DATASETS = [
     "datasets/usgs_ls7e_level1_1-sample.yaml",
     "datasets/ga_ls_wo_fq_nov_mar_3-sample.yaml",
     "datasets/ga_ls_fc_3-sample.yaml",
+]
+LEGACY_DATASETS = [
     "datasets/high_tide_comp_20p.yaml.gz",
     # These have very large footprints, as they were unioned from many almost-identical
     # polygons and not simplified. They will trip up postgis if used naively.
