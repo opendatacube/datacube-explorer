@@ -230,7 +230,8 @@ def auto_odc_db(
     added, not including derivatives.
     """
     _, _, dataset_count = template_databases
-    return dataset_count
+    # Return a copy to prevent modification of original value.
+    return Counter(dataset_count)
 
 
 def create_store(index: Index) -> SummaryStore:
