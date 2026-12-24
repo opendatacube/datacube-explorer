@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import configparser
+import gzip
+import json
 import os
 import time
 import uuid
@@ -305,6 +307,10 @@ def disable_logging():
 @cache
 def _read_sample_documents(path: Path) -> list[dict[str, Any]]:
     """Parse a sample data file. It's cached, so don't modify the result."""
+    if path.name.endswith(".json.gz"):
+        # A list of documents, which read_documents() doesn't support.
+        with gzip.open(path) as f:
+            return json.load(f)
     return [doc for _, doc in read_documents(path)]
 
 
