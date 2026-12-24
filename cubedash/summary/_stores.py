@@ -1013,7 +1013,8 @@ class SummaryStore:
                 product.metadata_type
             ).values():
                 expr = value.alchemy_expression  # type: ignore[attr-defined]
-                if hasattr(value, "offset"):
+                # The bounds of range fields have a list of offsets.
+                if hasattr(value, "offset") and isinstance(value.offset[-1], str):
                     field_exprs[value.offset[-1]] = expr
                 field_exprs[value.name] = expr
 

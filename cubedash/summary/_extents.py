@@ -580,11 +580,11 @@ class SceneRegionInfo(RegionInfo):
             # Is this just one scene? Include it specifically
             (
                 row_field.lower.alchemy_expression  # type: ignore[attr-defined]
-                == row_field.greater.alchemy_expression,  # type: ignore[attr-defined]
+                == row_field.upper.alchemy_expression,  # type: ignore[attr-defined]
                 func.concat(
                     path_field.lower.alchemy_expression.cast(String),  # type: ignore[attr-defined]
                     "_",
-                    row_field.greater.alchemy_expression.cast(String),  # type: ignore[attr-defined]
+                    row_field.upper.alchemy_expression.cast(String),  # type: ignore[attr-defined]
                 ),
             ),
             # Otherwise it's a range of rows, so our region-code is the whole path.
