@@ -1167,7 +1167,12 @@ class SummaryStore:
             field_exprs["collection"].label("product_name"),
         ]
 
-        query = self.e_index.spatial_select_query(columns, full=full_dataset)
+        # Only filters and custom sorts can use fields of the ODC dataset table.
+        needs_dataset_table = bool(filter_cql) or order not in (
+            ItemSort.DEFAULT_SORT,
+            ItemSort.UNSORTED,
+        )
+        query = self.e_index.spatial_select_query(columns, full=needs_dataset_table)
 
         # Add all the filters
         query = self._add_fields_to_query(
