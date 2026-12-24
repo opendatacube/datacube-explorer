@@ -47,6 +47,8 @@ DATASETS = [
     "datasets/ga_ls9c_ard_3-sample.yaml",
     "datasets/ga_ls_fc_3-sample.yaml",
     "datasets/ga_ls_fc_pc_cyear_3-sample.yaml",
+]
+LEGACY_DATASETS = [
     "datasets/ls8-nbar-scene-sample-2017.yaml.gz",
     "datasets/ls8-nbar-albers-sample.yaml.gz",
 ]

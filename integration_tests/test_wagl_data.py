@@ -19,7 +19,7 @@ if TYPE_CHECKING:
 
 METADATA_TYPES = ["metadata/qga_eo.yaml"]
 PRODUCTS = ["products/ga_s2_ard.odc-product.yaml"]
-DATASETS = ["datasets/s2a_ard_granule.yaml.gz"]
+LEGACY_DATASETS = ["datasets/s2a_ard_granule.yaml.gz"]
 
 
 @pytest.mark.parametrize("env_name", ("default",), indirect=True)

@@ -27,12 +27,14 @@ PRODUCTS = [
 ]
 DATASETS = [
     "datasets/ga_ls_wo_fq_nov_mar_3-sample.yaml",
-    "datasets/ls5_nbart_tmad_annual-sample.yaml",
-    "datasets/ls7_nbart_tmad_annual-sample.yaml",
     "datasets/ga_ls_landcover_class_cyear_2-sample.yaml",
     "datasets/ga_ls8c_ard_3-sample.yaml",
     "datasets/ga_ls_fc_3-sample.yaml",
     "datasets/ga_ls_fc_pc_cyear_3-sample.yaml",
+]
+LEGACY_DATASETS = [
+    "datasets/ls5_nbart_tmad_annual-sample.yaml",
+    "datasets/ls7_nbart_tmad_annual-sample.yaml",
 ]
 
 

@@ -224,7 +224,8 @@ def auto_odc_db(
 
     The sample data comes from global variables within the test module named,
     `METADATA_TYPES`, `PRODUCTS`, and `DATASETS`, which should be a list of filenames
-    with a `data/` directory relative to the test module.
+    with a `data/` directory relative to the test module. Files with non-EO3 datasets
+    go in `LEGACY_DATASETS`, which is only loaded if the index driver supports them.
 
     The fixture makes available a dict, keyed by name, counting the number of datasets
     added, not including derivatives.
@@ -334,20 +335,20 @@ def _load_sample_data(dc: Datacube, request) -> Counter[str]:
                     continue
 
     dataset_count: Counter[str] = Counter()
-    if hasattr(request.module, "DATASETS"):
+    filenames = list(getattr(request.module, "DATASETS", []))
+    if dc.index.supports_legacy:
+        filenames += getattr(request.module, "LEGACY_DATASETS", [])
+    if filenames:
         create_dataset = Doc2Dataset(dc.index)
         loaded: set[UUID] = set()
-        for filename in request.module.DATASETS:
+        for filename in filenames:
             batch: list[DatasetTuple] = []
             filename = data_path / filename
             for doc in _read_sample_documents(filename):
                 label = doc["ga_label"] if ("ga_label" in doc) else doc["id"]
-                try:
-                    dataset, err = create_dataset(
-                        doc, f"file://example.com/test_dataset/{label}"
-                    )
-                except ValueError:
-                    continue
+                dataset, err = create_dataset(
+                    doc, f"file://example.com/test_dataset/{label}"
+                )
                 assert dataset is not None, err
                 assert dataset.uri
                 dataset_count[dataset.product.name] += 1
