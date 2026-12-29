@@ -28,7 +28,7 @@ PRODUCTS = [
     "products/ls5_fc_albers.odc-product.yaml",
     "products/dsm1sv10.odc-product.yaml",
 ]
-DATASETS = ["datasets/s2a_ard_granule.yaml.gz"]
+LEGACY_DATASETS = ["datasets/s2a_ard_granule.yaml.gz"]
 
 
 @pytest.fixture()

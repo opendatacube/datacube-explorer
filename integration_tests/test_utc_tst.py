@@ -38,10 +38,10 @@ PRODUCTS = [
     "products/dsm1sv10.odc-product.yaml",
 ]
 DATASETS = [
-    "datasets/ls5_fc_albers-sample.yaml",
     "datasets/ga_ls9c_ard_3-sample.yaml",
     "datasets/usgs_ls7e_level1_1-sample.yaml",
 ]
+LEGACY_DATASETS = ["datasets/ls5_fc_albers-sample.yaml"]
 
 
 @pytest.mark.parametrize("env_name", ("default",), indirect=True)
