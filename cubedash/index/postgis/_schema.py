@@ -1,5 +1,11 @@
 from __future__ import annotations
 
+# SQLAlchemy evaluates the Mapped[] annotations at runtime.
+from datetime import date, datetime  # noqa: TC003
+from decimal import Decimal  # noqa: TC003
+from typing import Any
+from uuid import UUID  # noqa: TC003
+
 from datacube.drivers.common_psql import (
     grant_role,
     has_roles,
@@ -7,11 +13,10 @@ from datacube.drivers.common_psql import (
     transfers_required,
 )
 from datacube.drivers.postgis._core import UserRole
-from geoalchemy2 import Geometry
+from geoalchemy2 import Geometry, WKBElement
 from sqlalchemy import (
     BigInteger,
     CheckConstraint,
-    Column,
     Date,
     DateTime,
     ForeignKey,
@@ -28,7 +33,7 @@ from sqlalchemy import (
 )
 from sqlalchemy import Enum as SqlEnum
 from sqlalchemy.dialects import postgresql as postgres
-from sqlalchemy.orm import registry
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from cubedash.summary._schema import (
     _LOG,
@@ -44,11 +49,12 @@ TYPE_CHECKING = False
 if TYPE_CHECKING:
     from sqlalchemy.engine import Connection
 
-orm_registry = registry()
+
+class Base(DeclarativeBase):
+    pass
 
 
-@orm_registry.mapped
-class DatasetSpatial:
+class DatasetSpatial(Base):
     __tablename__ = "dataset_spatial"
     __table_args__ = (
         METADATA,
@@ -78,17 +84,19 @@ class DatasetSpatial:
     # - We don't want to add an external dependency on datacube core
     #   (breaking, eg, product deletion scripts)
     # - they may be in a separate database.
-    id = Column(postgres.UUID(as_uuid=True), primary_key=True, comment="Dataset ID")
-    product_ref = Column(SmallInteger, comment="The ODC product id", nullable=False)
-    center_time = Column(DateTime(timezone=True), nullable=False)
+    id: Mapped[UUID] = mapped_column(
+        postgres.UUID(as_uuid=True), primary_key=True, comment="Dataset ID"
+    )
+    product_ref: Mapped[int] = mapped_column(SmallInteger, comment="The ODC product id")
+    center_time: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     # When was the dataset created?
     # Creation_time if it has one, otherwise datacube index time.
-    creation_time = Column(DateTime(timezone=True), nullable=False)
+    creation_time: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     # Nullable: Some products have no region.
-    region_code = Column(String, comment="")
+    region_code: Mapped[str | None] = mapped_column(String, comment="")
     # Size of this dataset in bytes, if the product includes it.
-    size_bytes = Column(BigInteger)
-    footprint = Column(Geometry(spatial_index=False))
+    size_bytes: Mapped[int | None] = mapped_column(BigInteger)
+    footprint: Mapped[WKBElement | None] = mapped_column(Geometry(spatial_index=False))
 
 
 Index(
@@ -102,35 +110,35 @@ Index(
 # - We don't want to add an external dependency on datacube core
 #   (breaking, eg, product deletion scripts)
 # - they may be in a separate database.
-@orm_registry.mapped
-class Product:
+class Product(Base):
     __tablename__ = "product"
     __table_args__ = (METADATA, {"schema": CUBEDASH_SCHEMA, "comment": "A product."})
-    id = Column(SmallInteger, primary_key=True)
-    name = Column(String, unique=True, nullable=False)
-    dataset_count = Column(Integer, nullable=False)
-    last_refresh = Column(
+    id: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    name: Mapped[str] = mapped_column(String, unique=True)
+    dataset_count: Mapped[int] = mapped_column(Integer)
+    last_refresh: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        nullable=False,
         comment="Last refresh of this product's extents'",
     )
-    last_successful_summary = Column(
+    last_successful_summary: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True),
-        nullable=True,
         comment="The `last_refresh` time that was current when summaries "
         "were last *fully* generated successfully.",
     )
-    source_product_refs = Column(postgres.ARRAY(SmallInteger))
-    derived_product_refs = Column(postgres.ARRAY(SmallInteger))
-    time_earliest = Column(DateTime(timezone=True))
-    time_latest = Column(DateTime(timezone=True))
+    source_product_refs: Mapped[list[int] | None] = mapped_column(
+        postgres.ARRAY(SmallInteger)
+    )
+    derived_product_refs: Mapped[list[int] | None] = mapped_column(
+        postgres.ARRAY(SmallInteger)
+    )
+    time_earliest: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    time_latest: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # A flat key-value set of metadata fields that are the same ("fixed") on every dataset.
     # (Almost always includes platform, instrument values)
-    fixed_metadata = Column(postgres.JSONB)
+    fixed_metadata: Mapped[dict[str, Any] | None] = mapped_column(postgres.JSONB)
 
 
-@orm_registry.mapped
-class TimeOverview:
+class TimeOverview(Base):
     __tablename__ = "time_overview"
     __table_args__ = (
         METADATA,
@@ -143,41 +151,46 @@ class TimeOverview:
         {"schema": CUBEDASH_SCHEMA},
     )
     # Uniquely identified by three values:
-    product_ref = Column(None, ForeignKey(Product.id))
-    period_type = Column(SqlEnum("all", "year", "month", "day", name="overviewperiod"))
-    start_day = Column(Date)
-    dataset_count = Column(Integer, nullable=False)
+    product_ref: Mapped[int] = mapped_column(ForeignKey(Product.id))
+    period_type: Mapped[str] = mapped_column(
+        SqlEnum("all", "year", "month", "day", name="overviewperiod")
+    )
+    start_day: Mapped[date] = mapped_column(Date)
+    dataset_count: Mapped[int] = mapped_column(Integer)
     # Time range (if there's at least one dataset)
-    time_earliest = Column(DateTime(timezone=True))
-    time_latest = Column(DateTime(timezone=True))
-    timeline_period = Column(
-        SqlEnum("year", "month", "week", "day", name="timelineperiod"), nullable=False
+    time_earliest: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    time_latest: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    timeline_period: Mapped[str] = mapped_column(
+        SqlEnum("year", "month", "week", "day", name="timelineperiod")
     )
-    timeline_dataset_start_days = Column(
-        postgres.ARRAY(DateTime(timezone=True)), nullable=False
+    timeline_dataset_start_days: Mapped[list[datetime]] = mapped_column(
+        postgres.ARRAY(DateTime(timezone=True))
     )
-    timeline_dataset_counts = Column(postgres.ARRAY(Integer), nullable=False)
-    regions = Column(postgres.ARRAY(String), nullable=False)
-    region_dataset_counts = Column(postgres.ARRAY(Integer), nullable=False)
+    timeline_dataset_counts: Mapped[list[int]] = mapped_column(postgres.ARRAY(Integer))
+    regions: Mapped[list[str]] = mapped_column(postgres.ARRAY(String))
+    region_dataset_counts: Mapped[list[int]] = mapped_column(postgres.ARRAY(Integer))
     # The most newly created dataset
-    newest_dataset_creation_time = Column(DateTime(timezone=True))
-    # When this summary was generated
-    generation_time = Column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
+    newest_dataset_creation_time: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
     )
-    product_refresh_time = Column(
+    # When this summary was generated
+    generation_time: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
+    )
+    product_refresh_time: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         # This is nullable in migrated schemas, as the update time is unknown.
         # (Those environments could be made non-null once everything is known to be refreshed)
-        nullable=False,
         comment="The 'last_refresh' timestamp of the product at the time of generation.",
     )
-    footprint_count = Column(Integer, nullable=False)
+    footprint_count: Mapped[int] = mapped_column(Integer)
     # SRID is overridden via config.
-    footprint_geometry = Column(Geometry(srid=-999, spatial_index=False))
-    crses = Column(postgres.ARRAY(String))
+    footprint_geometry: Mapped[WKBElement | None] = mapped_column(
+        Geometry(srid=-999, spatial_index=False)
+    )
+    crses: Mapped[list[str] | None] = mapped_column(postgres.ARRAY(String))
     # Size of this dataset in bytes, if the product includes it.
-    size_bytes = Column(BigInteger)
+    size_bytes: Mapped[int | None] = mapped_column(BigInteger)
 
 
 # An SQLAlchemy expression to read the configured SRID.
@@ -189,8 +202,7 @@ FOOTPRINT_SRID_EXPRESSION = func.Find_SRID(
 )
 
 
-@orm_registry.mapped
-class Region:
+class Region(Base):
     __tablename__ = "region"
     __table_args__ = (
         METADATA,
@@ -200,40 +212,40 @@ class Region:
             "comment": "The geometry of each unique 'region' for a product.",
         },
     )
-    product_ref = Column(SmallInteger, nullable=False)
-    region_code = Column(String, nullable=False)
-    count = Column(Integer, nullable=False)
-    generation_time = Column(
-        DateTime(timezone=True), server_default=func.now(), nullable=False
+    product_ref: Mapped[int] = mapped_column(SmallInteger)
+    region_code: Mapped[str] = mapped_column(String)
+    count: Mapped[int] = mapped_column(Integer)
+    generation_time: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now()
     )
-    footprint = Column(Geometry(srid=4326, spatial_index=False))
+    footprint: Mapped[WKBElement | None] = mapped_column(
+        Geometry(srid=4326, spatial_index=False)
+    )
 
 
 # This is a materialised view of the postgis spatial_ref_sys for lookups.
 # See creation of mv_spatial_ref_sys below.
-@orm_registry.mapped
-class SpatialRefSys:
+class SpatialRefSys(Base):
     __tablename__ = "mv_spatial_ref_sys"
     __table_args__ = (REF_TABLE_METADATA, {"schema": CUBEDASH_SCHEMA})
-    srid = Column(Integer, primary_key=True)
-    auth_name = Column(String(255))
-    auth_srid = Column(Integer)
-    srtext = Column(String(2048))
-    proj4text = Column(String(2048))
+    srid: Mapped[int] = mapped_column(Integer, primary_key=True)
+    auth_name: Mapped[str | None] = mapped_column(String(255))
+    auth_srid: Mapped[int | None] = mapped_column(Integer)
+    srtext: Mapped[str | None] = mapped_column(String(2048))
+    proj4text: Mapped[str | None] = mapped_column(String(2048))
 
 
-@orm_registry.mapped
-class SpatialQualityStats:
+class SpatialQualityStats(Base):
     __tablename__ = "mv_dataset_spatial_quality"
     __table_args__ = (REF_TABLE_METADATA, {"schema": CUBEDASH_SCHEMA})
-    product_ref = Column(SmallInteger, primary_key=True)
-    count = Column(Integer)
-    missing_footprint = Column(Integer)
-    footprint_size = Column(Integer)
-    footprint_stddev = Column(Numeric)
-    missing_srid = Column(Integer)
-    has_file_size = Column(Integer)
-    has_region = Column(Integer)
+    product_ref: Mapped[int] = mapped_column(SmallInteger, primary_key=True)
+    count: Mapped[int | None] = mapped_column(Integer)
+    missing_footprint: Mapped[int | None] = mapped_column(Integer)
+    footprint_size: Mapped[int | None] = mapped_column(Integer)
+    footprint_stddev: Mapped[Decimal | None] = mapped_column(Numeric)
+    missing_srid: Mapped[int | None] = mapped_column(Integer)
+    has_file_size: Mapped[int | None] = mapped_column(Integer)
+    has_region: Mapped[int | None] = mapped_column(Integer)
 
 
 def get_srid_name(conn: Connection, srid: int):
@@ -301,14 +313,18 @@ def create_after_schema(conn: Connection, epsg_code: int) -> None:
         unique=True,
     )
 
-    # is there a way to ensure orm_registry.metadata doesn't include the ref_table_metadata tables?
+    # is there a way to ensure Base.metadata doesn't include the ref_table_metadata tables?
     non_ref_tables = [
         DatasetSpatial.__table__,
         Product.__table__,
         TimeOverview.__table__,
         Region.__table__,
     ]
-    orm_registry.metadata.create_all(conn, tables=non_ref_tables, checkfirst=True)
+    Base.metadata.create_all(
+        conn,
+        tables=non_ref_tables,  # type: ignore[arg-type]
+        checkfirst=True,
+    )
 
     # Useful reporting.
     conn.execute(
