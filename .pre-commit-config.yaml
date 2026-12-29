@@ -28,6 +28,7 @@ repos:
     hooks:
       - id: check-added-large-files # We don't want huge files. (Cut down test data!)
         args: ['--maxkb=2000']
+        exclude: '^integration_tests/data/datasets/ls8-nbar-scene-sample-2017\.json\.gz$'
       - id: check-case-conflict # Don't allow files that differ by case sensitivity.
       - id: check-docstring-first # Avoid common error of code before docstring.
       - id: check-json # Check json file syntax
