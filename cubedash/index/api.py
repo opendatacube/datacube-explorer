@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from sqlalchemy import Result, Row, Select
     from sqlalchemy.sql import ColumnElement
     from sqlalchemy.sql.elements import ClauseElement, Label
+    from sqlalchemy.sql.expression import SQLColumnExpression
 
     from cubedash.summary._extents import PgDocField
 
@@ -102,7 +103,7 @@ class ExplorerAbstractIndex(ABC):
     def dataset_footprint_region(self, dataset_id: UUID) -> Row | None: ...
 
     @abstractmethod
-    def dataset_spatial_field_exprs(self) -> dict[str, ColumnElement]: ...
+    def dataset_spatial_field_exprs(self) -> dict[str, SQLColumnExpression]: ...
 
     @abstractmethod
     def delete_datasets(

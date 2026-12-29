@@ -68,6 +68,7 @@ if TYPE_CHECKING:
     from datacube.model import Dataset, Field, MetadataType, Product, Range
     from sqlalchemy import ClauseElement, Label, Result, Row, Select
     from sqlalchemy.sql import ColumnElement
+    from sqlalchemy.sql.expression import SQLColumnExpression
 
     from cubedash.summary._extents import PgDocField
 
@@ -884,7 +885,7 @@ class ExplorerIndex(ExplorerAbstractIndex):
             ).rowcount
 
     @override
-    def dataset_spatial_field_exprs(self) -> dict[str, ColumnElement]:
+    def dataset_spatial_field_exprs(self) -> dict[str, SQLColumnExpression]:
         geom = func.ST_Transform(DATASET_SPATIAL.c.footprint, 4326)
         return {
             "collection_id": DATASET_SPATIAL.c.dataset_type_ref,
