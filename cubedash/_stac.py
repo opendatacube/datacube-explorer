@@ -243,6 +243,10 @@ def as_stac_item(dataset: DatasetItem) -> pystac.Item:
                 )
             )
 
+    # A missing processing timestamp must not produce a null STAC date.
+    if item.properties.get("created") is None:
+        item.properties.pop("created", None)
+
     # Add the region code that Explorer inferred.
     # (Explorer's region codes predate ODC's and support
     #  many more products.
