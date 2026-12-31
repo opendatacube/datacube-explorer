@@ -39,7 +39,7 @@ from sqlalchemy import (
     text,
     union_all,
 )
-from sqlalchemy.dialects.postgresql import TSTZRANGE, array, insert
+from sqlalchemy.dialects.postgresql import array, insert
 
 import cubedash.summary._schema as _schema
 from cubedash._utils import datetime_expression
@@ -1010,9 +1010,8 @@ class ExplorerIndex(ExplorerAbstractIndex):
         self, product_name: str, begin_time: datetime, end_time: datetime
     ) -> ColumnElement:
         return and_(
-            func.tstzrange(begin_time, end_time, "[]", type_=TSTZRANGE).contains(
-                DATASET_SPATIAL.c.center_time
-            ),
+            # PostgreSQL before 17 only uses the center_time index for plain bounds.
+            DATASET_SPATIAL.c.center_time.between(begin_time, end_time),
             DATASET_SPATIAL.c.dataset_type_ref
             == (
                 select(ODC_PRODUCT.c.id).where(ODC_PRODUCT.c.name == product_name)

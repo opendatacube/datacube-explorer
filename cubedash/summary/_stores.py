@@ -19,7 +19,6 @@ from pygeofilter.backends.sqlalchemy import to_filter
 from pygeofilter.parsers.cql2_json import parse as parse_cql2_json
 from pygeofilter.parsers.cql2_text import parse as parse_cql2_text
 from sqlalchemy import func, select
-from sqlalchemy.dialects.postgresql import TSTZRANGE
 from sqlalchemy.exc import OperationalError, ProgrammingError
 
 try:
@@ -974,9 +973,7 @@ class SummaryStore:
 
         if time:
             query = query.where(
-                func.tstzrange(
-                    tz_aware(time[0]), tz_aware(time[1]), "[]", type_=TSTZRANGE
-                ).contains(field_exprs["datetime"])
+                field_exprs["datetime"].between(tz_aware(time[0]), tz_aware(time[1]))
             )
 
         if bbox:
